@@ -94,7 +94,7 @@ function planLocal(pub, list, cash) {
   [...mine].sort().forEach(s => A[s] && row(s, "mövcud"));
   const d = new Date(pub.generated), two = v => String(v).padStart(2, "0"), date = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
   return { generated: `${date}T${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`, date, cash, total: r2(total), evaluated: Object.keys(A).length, held, recommend, expect, ranking, tickets,
-    detail: Object.fromEntries(ranking.map(r => [r[0], { ...A[r[0]].d, kind: A[r[0]].k, sector: A[r[0]].s }])), market: pub.market, portfolio: best.mc, var_limit: r2(varLim),
+    detail: Object.fromEntries(ranking.map(r => [r[0], { ...A[r[0]].d, kind: A[r[0]].k, sector: A[r[0]].s }])), market: pub.market, crypto: pub.crypto, portfolio: best.mc, var_limit: r2(varLim),
     unallocated: r2(cash - sum(recommend.map(x => x.amt))), lastKnown: {}, all: Object.fromEntries(Object.entries(A).map(([s, a]) => [s, { p: a.p, m1: a.m1, m3: a.m3 }])) };
 }
 

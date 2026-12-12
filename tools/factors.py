@@ -8,7 +8,10 @@ raw = lambda d, k: d.get(k, {}).get("raw") if isinstance(d.get(k), dict) else d.
 num = lambda v: v if isinstance(v, (int, float)) and math.isfinite(v) else None
 
 # Çəkilər (səhm). Məlumatı olmayan komponent çıxarılır, qalanların çəkisi yenidən 100%-ə gətirilir.
-WEIGHTS = {"multiples": .25, "ratios": .25, "growth": .20, "news": .15, "analyst": .15}
+# Yeni komponentlər (12.12.2026): research = proqnoz dəyişmələri, insider, inst = institusional + short, tech = trend/momentum + alfa.
+# tech-in çəkisi qəsdən kiçikdir: 220 səhm × 10 illik yoxlamada əlaqə statistik əhəmiyyətli çıxmadı. insider/inst/research tarixi yoxlanmayıb.
+WEIGHTS = {"multiples": .20, "ratios": .20, "growth": .15, "research": .13, "news": .10, "analyst": .08, "insider": .05, "inst": .04, "tech": .05}
+CWEIGHTS = {"news": .50, "onchain": .15, "deriv": .05}; CYCLE_W = .10      # kripto; sübut zəifdir, ona görə kiçikdir
 IC = 0.05            # siqnalın gücü (Grinold: düzəliş = IC × volatillik × √t × bal); qəsdən kiçikdir
 MC_PATHS = 4000
 
@@ -113,6 +116,10 @@ def score_all(res, mkt):
               "ratios": [plain("roe"), plain("roa"), plain("opm"), plain("npm"), minus("de"), plain("cr")],
               "growth": [plain("revg"), plain("epsg")]}
     st = [r for r in res.values() if r["kind"] == "stock" and r.get("f")]
+    def traw(r):      # texniki + alfa bir yerdə (bir-biri ilə 0.86 korrelyasiyadadır, iki dəfə sayılmasın)
+        v = [x["z"] for x in (r.get("tech"), r.get("alpha")) if x and x.get("z") is not None]
+        return sum(v) / len(v) if v else None
+    tp = [v for v in map(traw, st) if v is not None]
     for r in st:
         peers = [x for x in st if x["sector"] == r["sector"]]
         if len(peers) < 6: peers = st
@@ -127,6 +134,10 @@ def score_all(res, mkt):
         if f["rec"] is not None:   # reytinq (1 = güclü al … 5 = sat) + son 45 gündə hədəf qaldıran/endirənlər
             z["analyst"] = clip(.5 * (2.2 - f["rec"]) / .4 + .5 * 2 * (f["tup"] - f["tdn"]) / (f["tup"] + f["tdn"] + 2), 2)
         if r.get("news"): z["news"] = r["news"]["z"]
+        for k in ("research", "insider", "inst"):
+            o = (r.get("own") or {}).get(k)
+            if o and o.get("z") is not None: z[k] = o["z"]
+        if traw(r) is not None: z["tech"] = (pct_rank(traw(r), tp) - .5) * 4
         r["z"] = z; w = sum(WEIGHTS[k] for k in z)
         r["zraw"] = sum(WEIGHTS[k] * v for k, v in z.items()) / w if w else 0.0
     if len(st) > 2:
@@ -134,8 +145,11 @@ def score_all(res, mkt):
     for r in res.values():
         if r["kind"] == "stock": own = clip((r["zraw"] - mu) / sd, 2) if r.get("f") and len(st) > 2 else 0.0
         else:
-            r["z"] = {"news": r["news"]["z"]} if r.get("news") else {}; own = .5 * r["z"].get("news", 0)
-        r["zown"] = own; r["ztot"] = clip(own + .5 * mkt[r["kind"]], 2.5)
+            cx = r.get("cx") or {}; r["z"] = {"news": r["news"]["z"]} if r.get("news") else {}
+            r["z"].update({k: cx[k] for k in ("onchain", "deriv") if cx.get(k) is not None})
+            own = sum(w * r["z"].get(k, 0) for k, w in CWEIGHTS.items())
+        # kripto dövrü (MVRV, Puell, 200 həftə) bütün koinlərə eynidir: bala yox, bazar hissəsinə kiçik çəki ilə düşür
+        r["zown"] = own; r["ztot"] = clip(own + .5 * mkt[r["kind"]] + (CYCLE_W * ((r.get("cx") or {}).get("cycle") or 0) if r["kind"] == "crypto" else 0), 2.5)
         r["score"] = round(50 * (1 + math.erf(own / math.sqrt(2))))
         r["parts"] = {k: round((v + 2) * 25) for k, v in r["z"].items()}
 

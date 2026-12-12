@@ -16,12 +16,13 @@ Agentlərin 11.12.2026-da istifadə etdiyi üsulu avtomatik təkrarlayır:
   3. Stop = limit − 2×ATR(14), hədəflər +1R / +2R; hər bilet maks. itki və R/R ≥ 2 yoxlanır.
 Nəticə: reports/analysis.json və trader/orders-plan-<tarix>.json (PAPER, göndərilmir).
 """
-import concurrent.futures as cf, datetime, glob, http.cookiejar, json, math, os, statistics, sys, time, urllib.request
+import concurrent.futures as cf, datetime, glob, http.cookiejar, json, math, os, statistics, sys, threading, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import factors as fx  # noqa: E402
+import onchain as oc, ownership as ow, technical as ta  # noqa: E402
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 CRYPTO = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "AVAX", "DOT", "LINK", "TRX", "LTC", "BCH", "XLM", "SUI",
           "APT", "NEAR", "ATOM", "HBAR", "TON", "SHIB", "UNI", "ICP", "ETC", "FIL", "AAVE"]
@@ -64,10 +65,26 @@ class Yahoo:
 
     def analyst(self, sym):
         if not self.crumb: return {}
-        q = self.get(f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{sym}?modules={fx.MODULES}&crumb={self.crumb}")
+        q = self.get(f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{sym}?modules={fx.MODULES},{','.join(ow.EXTRA_MODULES)}&crumb={self.crumb}")
         q = q["quoteSummary"]["result"][0]; fd = q.get("financialData", {})
         g = lambda k: fd.get(k, {}).get("raw") if isinstance(fd.get(k), dict) else fd.get(k)
-        return dict(tgt=g("targetMeanPrice"), n=g("numberOfAnalystOpinions"), sector=q.get("assetProfile", {}).get("sector"), f=fx.fundamentals(q))
+        return dict(tgt=g("targetMeanPrice"), n=g("numberOfAnalystOpinions"), sector=q.get("assetProfile", {}).get("sector"), f=fx.fundamentals(q), own=ownership(q))
+
+
+def ownership(q):
+    """İnsayder, institusional və proqnoz dəyişmələri; biri alınmasa qalanları işləyir."""
+    out = {}
+    for k, fn in (("insider", ow.insider), ("inst", ow.institutional), ("research", ow.research)):
+        try: out[k] = fn(q)
+        except Exception: out[k] = None
+    return out
+
+
+def tech(q):
+    """Boş günləri bütün sıralardan birlikdə çıxarıb texniki göstəriciləri hesablayır."""
+    d = [x for x in zip(q["close"], q["high"], q["low"], q["volume"]) if x[0]]
+    try: return ta.technical(*map(list, zip(*d)))
+    except Exception: return None
 
 
 def cond_hist(c, h):
@@ -90,7 +107,7 @@ def evaluate(y, sym, kind):
         try: a = y.analyst(sym)
         except Exception: a = {}
     out = dict(sym=sym, kind=kind, price=p, vol=sig, atr=atr(r["indicators"]["quote"][0]), sector=a.get("sector") or ("Crypto" if kind == "crypto" else None),
-               tgt=a.get("tgt"), nan=a.get("n"), f=a.get("f"), lr=lr, closes=c[-200:],
+               tgt=a.get("tgt"), nan=a.get("n"), f=a.get("f"), own=a.get("own"), tech=tech(r["indicators"]["quote"][0]), lr=lr, closes=c[-200:],
                ser={datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date(): x for t, x in zip(r["timestamp"][-400:], cl[-400:]) if x})
     try: out["news"] = fx.news(y, sym, kind)
     except Exception: out["news"] = None
@@ -123,11 +140,23 @@ def atr(q):
 def rnd(v): return float(f"{v:.4g}") if v < 0.1 else round(v, 4 if v < 2 else 2 if v < 1000 else 0)
 
 
+def crypto_extra(cryptos, box):
+    """On-chain, dövr, mayner və likvidasiya təxmini. TVL rəqəmləri çıxarılır: DefiLlama yenidən dərcə icazə vermir."""
+    try:
+        raw = oc.fetch(); rep = oc.crypto_report(raw); z = oc.crypto_z(raw, cryptos); coins = rep.pop("coins")
+        if isinstance(rep.get("eth"), dict): rep["eth"] = {k: v for k, v in rep["eth"].items() if not k.startswith("tvl")}
+        for c in rep["liq"]["coins"].values():
+            if isinstance(c, dict): c.pop("actual_okx", None)
+        box.update(rep=rep, z=z, coins=coins)
+    except Exception as e: box["err"] = str(e)[:200]
+
+
 def collect(stocks, cryptos):
     """Bütün aktivləri yüklə və qiymətləndir → (nəticələr, bazar sentimenti)."""
     jobs = [(s, "stock") for s in stocks] + [(s, "crypto") for s in cryptos]
     STATUS.update(state="running", done=0, total=len(jobs), msg="Bazar məlumatları yüklənir…", error=None)
-    y = Yahoo(); res = {}
+    y = Yahoo(); res = {}; box = {}
+    th = threading.Thread(target=crypto_extra, args=(cryptos, box), daemon=True); th.start()      # on-chain mənbələri paralel gedir
     with cf.ThreadPoolExecutor(8) as ex:
         futs = {ex.submit(evaluate, y, s, k): s for s, k in jobs}
         for f in cf.as_completed(futs):
@@ -140,6 +169,14 @@ def collect(stocks, cryptos):
     STATUS.update(msg="Sentiment, ballar və Monte Carlo hesablanır…", total=0)
     if len(res) < 50: raise RuntimeError(f"Yahoo-dan yalnız {len(res)} aktiv gəldi, bir az sonra yenidən yoxlayın")
     mkt = fx.market(y, res["BTC"]["closes"] if "BTC" in res else None)
+    try:      # alfa: son 252 gündə S&P 500-ə nisbətən (beta çıxılmış)
+        g = y.chart("%5EGSPC", "2y"); spx = {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date(): x for t, x in zip(g["timestamp"], g["indicators"]["quote"][0]["close"]) if x}
+        for r in res.values():
+            if r["kind"] == "stock": r["alpha"] = ta.alpha(*ta.align_lr(r["ser"], spx))
+    except Exception: pass
+    th.join(150); mkt["cx"] = box.get("rep")      # alınmasa analiz əvvəlki kimi, on-chain-siz davam edir
+    for s, r in res.items():
+        if r["kind"] == "crypto": r["cx"] = {**(box.get("z") or {}).get(s, {}), **{k: (box.get("coins") or {}).get(s, {}).get(k) for k in ("f", "oi")}}
     finish(res, mkt)
     return res, mkt
 
@@ -147,8 +184,15 @@ def collect(stocks, cryptos):
 r4 = lambda v: round(v, 4) if isinstance(v, float) else v
 f3 = lambda m: [rnd(m["med"]), rnd(m["lo"]), rnd(m["hi"])]
 
+def pick(d, keys): return {k: r4(d[k]) for k in keys.split() if d and d.get(k) is not None}
+
 def detail_of(r):
-    return dict(kind=r["kind"], sector=r["sector"], score=r["score"], parts=r["parts"], news=r.get("news"),
+    o = r.get("own") or {}
+    return dict(t={**pick(r.get("tech"), "rsi14 macd macd_sig macd_hist macd_rising d_sma20 d_sma50 d_sma200 cross cross_days d_high52 mom12_1"), **pick(r.get("alpha"), "beta alpha alpha_t")},
+                o={**pick(o.get("insider"), "buyers sellers buy_usd sell_usd"), **pick(o.get("inst"), "inst_pct insider_pct top_chg_q holders_age_days short_pct_float days_to_cover"),
+                   **pick(o.get("research"), "rev30_ny rev90_ny up30_ny down30_ny surprise_avg4 beats4 n_surprises")},
+                **({"c": {k: r4(v) for k, v in r["cx"].items() if v is not None}} if r.get("cx") else {}),
+                kind=r["kind"], sector=r["sector"], score=r["score"], parts=r["parts"], news=r.get("news"),
                 f={k: r4(v) for k, v in (r.get("f") or {}).items()}, vol=r4(r["vol"]),
                 **{k: dict(base=r4(math.exp(r[k]["base"]) - 1), adj=r4(r[k]["adj"]), **{a: r4(b) for a, b in r[k]["mc"].items()}) for k in ("m1", "m3")})
 
@@ -161,7 +205,7 @@ def run(holdings, cash):
     stocks = sorted(base_stocks()
                     | {h["sym"].upper() for h in holdings if h.get("sym") and not h.get("crypto") and h["sym"].upper() not in set(CRYPTO)})
     cryptos = sorted(set(CRYPTO) | {h["sym"].upper() for h in holdings if h.get("crypto") and h["sym"].upper() not in set(CRYPTO)})
-    res, mkt = collect(stocks, cryptos)
+    res, mkt = collect(stocks, cryptos); cx = mkt.pop("cx")
     STATUS["msg"] = "Plan seçilir…"
     # mövcud mövqelər
     hv = {}
@@ -272,7 +316,7 @@ def run(holdings, cash):
                budgets=dict(stock=round(stock_budget, 2), crypto=round(crypto_budget, 2)), evaluated=len(res),
                held={h["sym"].upper(): float(h["qty"]) for h in held},
                recommend=recommend, expect=expect, ranking=ranking, tickets=tickets, detail=detail,
-               market={k: r4(v) for k, v in mkt.items()}, portfolio=pmc, var_limit=round(var_lim, 2),
+               market={k: r4(v) for k, v in mkt.items()}, crypto=cx, portfolio=pmc, var_limit=round(var_lim, 2),
                unallocated=round(cash - sum(x["amt"] for x in recommend), 2),
                lastKnown={s: rnd(r["price"]) for s, r in res.items() if s in expect},
                all={s: dict(p=rnd(r["price"]), m1=f3(r["m1"]), m3=f3(r["m3"])) for s, r in sorted(res.items())})
