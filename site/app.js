@@ -7,7 +7,7 @@ function setTheme(t) {
   if (t === "dark") document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
   document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#000000" : "#ffffff";
   document.querySelector("meta[name=color-scheme]").content = t === "dark" ? "dark" : "light only";
-  document.getElementById("dark").checked = t === "dark"; document.getElementById("ttl").textContent = t === "dark" ? "Tünd" : "İşıqlı";
+  document.getElementById("dark").checked = t === "dark";
 }
 setTheme(document.documentElement.dataset.theme || "light");
 document.getElementById("dark").onchange = e => { const t = e.target.checked ? "dark" : "light"; localStorage.setItem("portfolio.theme.v1", t); setTheme(t); };
