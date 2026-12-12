@@ -3,6 +3,15 @@
 window.PORTFEL_APP = true;
 let pricesAt = 0;
 
+function setTheme(t) {
+  if (t === "dark") document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
+  document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#000000" : "#ffffff";
+  document.querySelector("meta[name=color-scheme]").content = t === "dark" ? "dark" : "light only";
+  document.querySelectorAll("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", b.dataset.themeSet === t));
+}
+setTheme(document.documentElement.dataset.theme || "light");
+document.addEventListener("click", e => { const b = e.target.closest("[data-theme-set]"); if (b) { localStorage.setItem("portfolio.theme.v1", b.dataset.themeSet); setTheme(b.dataset.themeSet); } });
+
 async function loadDaily() {
   const st = document.getElementById("anStatus");
   try {
