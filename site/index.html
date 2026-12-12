@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light only">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Portfel">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Portfel</title>
+<script>try { if (localStorage.getItem("portfolio.theme.v1") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
+<style>
+  :root {
+    color-scheme: light only; --bg: #ffffff; --card: #ffffff; --ink: #1d2330; --muted: #5f6b7a; --line: #e3e7ee;
+    --accent: #2f5bd3; --ok: #1f8a4c; --warn: #b7791f; --bad: #c0392b; --chip-bg: #eef2fb; --input: #fbfcfe;
+  }
+  :root[data-theme=dark] {
+    color-scheme: dark; --bg: #000000; --card: #111419; --ink: #eef1f6; --muted: #a3adbb; --line: #2a2f38;
+    --accent: #8aa6ff; --ok: #4cd08a; --warn: #e3b04b; --bad: #ff7a6b; --chip-bg: #1c222d; --input: #0a0c10;
+  }
+  :root[data-theme=dark] button.primary { background: #3f63d6; border-color: #3f63d6; }
+  /* bir sətir: solda switch, ortada vəziyyət yazısı, sağda düymə. Başlıq yalnız ekran oxuyucusu üçündür */
+  header { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 8px 12px !important; } header > div:first-child { display: contents; } header .toolbar { margin-left: auto !important; flex: none; } #status { flex: 1 1 0; min-width: 0; margin: 0; font-size: 12px; line-height: 1.35; } .ttl { flex: none; }
+  .ttl { display: flex; align-items: center; } .ttl h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sw { display: inline-flex; align-items: center; min-height: 40px; cursor: pointer; } .sw input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; margin: 0; }
+  @media (max-width: 700px) { .kpis { gap: 12px 10px !important; } .kpi { grid-column: span 3 !important; } .kpi .value { font-size: 21px !important; } }
+  .sw i { position: relative; width: 48px; height: 28px; border-radius: 14px; background: #8792a3; transition: background .15s; }
+  .sw i::before { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .sw svg { position: absolute; top: 7px; left: 7px; width: 14px; height: 14px; fill: #5f6b7a; transition: transform .15s; }
+  .sw input:checked + i { background: #3f63d6; } .sw input:checked + i::before, .sw input:checked + i svg { transform: translateX(20px); } .sw input:checked + i svg { fill: #3f63d6; }
+  .sw input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .sw * { transition: none !important; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { width: min(1270px, 100%); max-width: 100%; margin: 0 auto; padding: 24px 18px 48px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 0 0 12px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .b-ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .b-bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+  .b-info { background: var(--chip-bg); color: var(--accent); }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .value { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .two { grid-template-columns: 1fr 1fr; } @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+  section { margin-top: 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  button, .btn { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line);
+                 background: var(--card); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.icon { padding: 3px 8px; color: var(--muted); }
+  button:hover { filter: brightness(0.97); }
+  input, select { font: inherit; font-size: 13px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px;
+                  background: var(--input); color: var(--ink); font-variant-numeric: tabular-nums; }
+  input.num { width: 82px; text-align: right; } input.num::-webkit-inner-spin-button { display: none; } input.sym { width: 66px; text-transform: uppercase; font-weight: 600; }
+  input.key { width: 230px; }
+  label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .tbl-wrap { overflow-x: auto; }
+  table { width: auto; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 7px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  th.l, td.l { text-align: left; }
+  tr.group td { background: var(--chip-bg); font-weight: 650; }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+  .range, .small { color: var(--muted); font-size: 12px; }
+  .pos { color: var(--ok); } .neg { color: var(--bad); }
+  input.date { width: 122px; }
+  .mkt { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-bottom: 12px; font-size: 13.5px; }
+  button.lnk { border: 0; background: none; padding: 2px 0; font-weight: 650; color: var(--accent); }
+  .det { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 24px; padding: 6px 4px 10px; white-space: normal; position: sticky; left: 0; width: min(1080px, calc(100vw - 100px)); }
+  .det .wide { grid-column: 1 / -1; } .det a { color: var(--accent); }
+  .kv { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; } .kv span:first-child { color: var(--muted); }
+  h3 { font-size: 15px; margin: 18px 0 6px; } .warnbox { background: color-mix(in srgb, var(--warn) 14%, transparent); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13.5px; }
+  td .range { margin-left: 5px; } select.st { padding: 4px 5px; font-weight: 600; } select.st.plan { color: var(--warn); } select.st.own { color: var(--ok); }
+  ul { margin: 6px 0 0; padding-left: 18px; } li { margin: 3px 0; }
+  details > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  @media (min-width: 701px) { #scen th, #scen td { padding-left: 5px; padding-right: 5px; } #scen td .range { white-space: normal; } }
+  .ic { display: inline-block; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; vertical-align: middle; object-fit: contain; } span.ic { background: var(--accent); color: var(--card); font: 700 11px/20px system-ui, sans-serif; text-align: center; } .c-sym { white-space: nowrap; }
+  @media (max-width: 700px) { #holdings .ic { display: none; } }
+  #mwrap, .m-close { display: none; } .tb-a, .tb-b { display: contents; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); width: min(440px, calc(100vw - 24px)); padding: 18px; } dialog::backdrop { background: rgb(0 0 0 / .45); }
+  .dlg-h { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0 8px; background: var(--card); } .dlg-h h2 { margin: 0; } .sums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 14px; font-size: 12px; color: var(--muted); } .sums b { display: block; font-size: 17px; }
+  dialog textarea { width: 100%; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--ink); } dialog .toolbar { margin: 12px 0 0; } dialog a.btn { text-decoration: none; }
+  .qr svg { display: block; width: min(300px, 100%); margin: 0 auto; border-radius: 8px; } ol { margin: 6px 0 12px; padding-left: 20px; }
+  .cx { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 28px; margin-top: 12px; } .cx b { display: block; margin-bottom: 3px; }
+  .seg { display: flex; gap: 6px; margin: 8px 0; } .seg button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .liq { max-width: 620px; font-size: 12px; font-variant-numeric: tabular-nums; } .liq > div { display: grid; grid-template-columns: 64px 1fr 52px; gap: 8px; align-items: center; height: 17px; } .liq > div > :first-child, .liq > div > :last-child { text-align: right; color: var(--muted); }
+  .liq i { display: block; height: 13px; min-width: 1px; border-radius: 0 4px 4px 0; } .liq .s i { background: var(--ok); } .liq .g i { background: var(--bad); } .liq .top > * { font-weight: 700; color: var(--ink) !important; } .liq > .now { grid-template-columns: 1fr; height: 22px; border-top: 2px solid var(--accent); margin-top: 3px; } .liq > .now > * { text-align: left !important; color: var(--accent) !important; font-weight: 650; }
+  .sold-k { display: flex; gap: 28px; flex-wrap: wrap; margin-bottom: 10px; } .sold-k .label { color: var(--muted); font-size: 12px; } .sold-k .value { font-size: 20px; font-weight: 700; } .sold-k .note { color: var(--muted); font-size: 12px; }
+  .sold-w { overflow-x: auto; } .sold-w table { min-width: 100%; white-space: nowrap; } .rb-why { white-space: normal; min-width: 320px; } .badge.b-info { white-space: nowrap; }
+  #holdings td.c-br, #holdings th:last-child { padding-left: 3px; padding-right: 3px; } #holdings select.br { width: 70px; padding-left: 4px; padding-right: 2px; } @media (max-width: 700px) { #holdings select.br { width: 100%; } }
+  .dep-f { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-top: 10px; } .dep-f label { display: flex; flex-direction: column; gap: 4px; } .dep-f .num { width: 130px; } .dep-new { padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .dep-adds { max-width: 460px; } .dep-det { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); } .bar { height: 5px; background: var(--line); border-radius: 3px; margin-top: 4px; min-width: 90px; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .sale-f { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0; } .sale-f label { display: flex; flex-direction: column; gap: 4px; } #saleDlg { max-width: 460px; }
+  footer { margin-top: 22px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 700px) {
+    main { width: 100%; min-width: 0; padding: calc(14px + env(safe-area-inset-top)) 12px calc(32px + env(safe-area-inset-bottom)); }
+    header { margin-bottom: 10px; gap: 10px; flex-wrap: nowrap; align-items: center; } header .toolbar { flex: none; flex-direction: column; gap: 0; align-items: flex-end; } header .chk { font-size: 12px; } header .chk input { min-height: 26px; } .xs { display: none; } h1 { font-size: 21px; } .card { padding: 12px; }
+    .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px; margin-bottom: 10px; }
+    .kpi { grid-column: span 2; border: 0; padding: 0; } .kpi:nth-child(-n+2) { grid-column: span 3; } .kpi .label { text-transform: none; letter-spacing: 0; } .kpi .value { font-size: 14.5px; margin: 0; white-space: nowrap; } .kpi:nth-child(-n+2) .value { font-size: 23px; } .kpi .note { margin: 0; font-size: 11.5px; }
+    .card:has(#holdings) { display: flex; flex-direction: column; } .card:has(#holdings) > h2 { margin-bottom: 4px; } .tb { display: contents; } .tb-a, .tb-b { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .tb-a { margin: 4px 0 10px; } .tb-b { order: 1; margin: 14px 0 4px; } #anStatus:empty { display: none; } #anStatus { flex-basis: 100%; } .card:has(#holdings) > .small { order: 2; }
+    button, .btn, select { min-height: 40px; } .btn { display: inline-flex; align-items: center; } input, select { font-size: 16px; min-height: 40px; }
+    .tbl-wrap { overflow-x: visible; } #tickets { display: block; overflow-x: auto; }
+    #holdings, #holdings tbody, #scen table, #scen tbody { display: block; } #holdings thead, #scen thead, .c-none { display: none !important; }
+    #holdings tr.open, #scen tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 10px; padding: 11px 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 12px; }
+    #scen tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #holdings td, #scen td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; background: none; overflow: hidden; text-overflow: ellipsis; }
+    #holdings tr:not(.open) { display: none; } #holdings tr.open { margin: 10px 0 0; border-color: var(--accent); } #holdings td.m-close { display: block; grid-column: 1 / -1; order: 9; } .m-close button { width: calc(50% - 5px); } .m-close button + button { margin-left: 10px; } #scen .res-row { cursor: pointer; }
+    #detDlg { width: calc(100vw - 16px); max-width: none; max-height: calc(100dvh - 32px); padding: 0 16px 16px; } #detDlg .det { padding: 0; grid-template-columns: 1fr; } #detDlg .kv { font-size: 14.5px; padding: 2px 0; }
+    #mwrap { display: block; } #mhint { margin-bottom: 8px; } #mscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; margin: 0 -12px; }
+    #mtable { border-collapse: separate; border-spacing: 0; font-size: 15px; width: max-content; min-width: 100%; }
+    #mtable th, #mtable td { padding: 9px 8px; border-bottom: 1px solid var(--line); background: var(--card); } #mtable thead th { font-size: 12px; line-height: 1.25; padding: 5px 8px; vertical-align: bottom; }
+    #mtable tr > :first-child { position: sticky; left: 0; z-index: 1; text-align: left; padding-left: 12px; box-shadow: 1px 0 0 var(--line); color: var(--ink); font-size: 15px; font-weight: 650; } #mtable thead tr > :first-child { font-size: 12px; color: var(--muted); }
+    #mtable button { min-height: 0; border: 0; padding: 0; background: none; font: inherit; color: inherit; } #mtable b { font-weight: 600; } #mtable tr.pl > :first-child, .tag { color: var(--warn); } #mtable tr.on > * { background: var(--input); box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+    #mtable .grp > * { background: var(--chip-bg); font-weight: 650; padding-top: 8px; padding-bottom: 8px; } #mtable .all > * { border-bottom: 0; }
+    td[data-l]::before { content: attr(data-l); display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+    #holdings td input { width: 100%; } .c-st { order: -1; grid-column: span 2; } .c-st select { width: 100%; }
+    .pos-row td:first-child, .res-row td:nth-child(-n+2) { order: -2; } .res-row .c-bal { order: -1; } .res-row td:nth-child(4), .res-row td:nth-child(5), .res-row td:nth-child(6) { order: -1; }
+    .pos-row td:nth-child(4) { order: 1; grid-column: span 2; } .pos-row td:nth-child(5) { order: 1; } .pos-row td:nth-child(n+7):not(.c-st) { order: 2; }
+    .pos-row td.c-corr { order: 2 !important; }
+    .is-plan .own-only { display: none !important; } .c-2 { grid-column: span 2; } td .range { margin-left: 0; display: block; white-space: normal; }
+    #holdings tr.group, #holdings tr.total, #scen tr.group { background: var(--chip-bg); } #holdings .c-name, #scen .group td { grid-column: 1 / -1; font-size: 15px; }
+    #scen tr.group { padding: 8px 12px; } #scen tr.det-row { display: block; } .det { position: static; width: 100%; } button.lnk { min-height: 0; padding: 8px 0; }
+  }
+  main > section:not(#posCard):not(#soldCard):not(#brCard):not(#depCard), [data-det], #analyze, #cashBox, header .chk, #export, label:has(#import), .fc { display: none !important; } .m-close button { width: 100% !important; margin: 0 !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="ttl"><h1>Portfel</h1><label class="sw" title="Tünd görünüş"><input type="checkbox" role="switch" id="dark" aria-label="Tünd görünüş"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></i></label></div>
+      <div class="sub" id="status">Qiymətlər yüklənir…</div>
+    </div>
+    <div class="toolbar" style="margin:0">
+      <button class="primary" id="refresh">Qiymətləri yenilə</button>
+      <label class="chk"><input type="checkbox" id="auto"> hər 60 san.</label>
+    </div>
+  </header>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <section class="card" id="posCard">
+    <h2>Mövqelərim</h2>
+    <div class="toolbar tb"><div class="tb-a">
+      <button class="primary" id="analyze" title="Bütün aktivlərin 1 və 3 aylıq gözləntilərini və plandakı 5 aktivi yeniləyir">Analiz et</button>
+      <label class="small" id="cashBox">Yeni pul $ <input class="num" id="cash" type="number" min="0" step="any" style="width:80px"></label>
+      <span class="small" id="anStatus"></span>
+      </div><div class="tb-b">
+      <button id="add">+ Aktiv əlavə et</button>
+      <button id="xferBtn">Kompüterdən köçür</button>
+      <button id="export">Yadda saxla (JSON)</button>
+      <label class="btn">Yüklə (JSON)<input type="file" id="import" accept=".json,application/json" hidden></label>
+    </div></div>
+    <div id="mwrap"><div class="small" id="mhint"></div><div id="mscroll"><table id="mtable"></table></div></div>
+    <div class="tbl-wrap"><table id="holdings"></table></div>
+  </section>
+
+  <section class="card" id="brCard" hidden>
+    <h2>Səhmlər brokerlər üzrə</h2>
+    <div id="brk"></div>
+  </section>
+
+  <section class="card" id="depCard">
+    <h2>Depozit portfeli</h2>
+    <div id="dep"></div>
+  </section>
+
+
+
+  <section class="card" id="soldCard" hidden>
+    <h2>Satılmış aktivlər: mənfəət / zərər tarixçəsi</h2>
+    <div id="sold"></div>
+  </section>
+
+
+  <dialog id="xfer"></dialog>
+  <dialog id="detDlg"></dialog>
+  <dialog id="saleDlg"></dialog>
+
+</main>
+
+<script>try { localStorage.length; } catch (e) { document.getElementById("status").innerHTML = '<b class="neg">Bu önbaxış pəncərəsində səhifə işləmir.</b>'; }</script>
+<script src="app.js?v=c15f398dbb"></script>
+<script>
+const PLAN = { updated: "2026-01-01", targetCrypto: 30, limits: { maxPosition: 25, maxTheme: 40, aiChips: ["NVDA", "AVGO", "TSM", "ASML", "MU", "SMH"] }, start: [], recommend: [], lastKnown: {}, expect: [], tickets: [] };
+/* ========================================================================================= */
+
+const CG_IDS = { BTC:"bitcoin", ETH:"ethereum", SOL:"solana", XRP:"ripple", BNB:"binancecoin", ADA:"cardano", DOGE:"dogecoin",
+  AVAX:"avalanche-2", DOT:"polkadot", LINK:"chainlink", TRX:"tron", TON:"the-open-network", LTC:"litecoin", MATIC:"matic-network",
+  POL:"polygon-ecosystem-token", SHIB:"shiba-inu", ATOM:"cosmos", NEAR:"near", SUI:"sui", APT:"aptos", USDT:"tether", USDC:"usd-coin", BCH:"bitcoin-cash", XLM:"stellar", ETC:"ethereum-classic", HBAR:"hedera-hashgraph",
+  ICP:"internet-computer", FIL:"filecoin", AAVE:"aave", UNI:"uniswap", PEPE:"pepe", ARB:"arbitrum", OP:"optimism",
+  HYPE:"hyperliquid", ZEC:"zcash", WLD:"worldcoin-wld", TAO:"bittensor", ENA:"ethena", JST:"just", ONDO:"ondo-finance", ASTER:"aster-2", MORPHO:"morpho",
+  ALGO:"algorand", JUP:"jupiter-exchange-solana", RENDER:"render-token", INJ:"injective-protocol", ZRO:"layerzero", ETHFI:"ether-fi", PYTH:"pyth-network", RAY:"raydium", GRASS:"grass",
+  TRUMP:"official-trump", TIA:"celestia", CRV:"curve-dao-token", PENGU:"pudgy-penguins", WLFI:"world-liberty-financial", KITE:"kite-2", VIRTUAL:"virtual-protocol", BONK:"bonk", PENDLE:"pendle",
+  LDO:"lido-dao", XTZ:"tezos", GRT:"the-graph", FLOKI:"floki", JASMY:"jasmycoin", RUNE:"thorchain", THETA:"theta-token", IOTA:"iota", CRO:"crypto-com-chain",
+  CFX:"conflux-token" };
+const LS = "portfolio.holdings.v1", LSP = "portfolio.prices.v1";
+const status = h => (+h.qty > 0 || h.own ? "mövcud" : "plan"), MAX_PLAN = 5;   // own: istifadəçi "mövcud" seçib, say hələ yazılmayıb
+// alış tarixi "YYYY-MM-DD"; gün fərqi yerli təqvimlə (bu gün alınıbsa 0)
+const okDate = d => typeof d === "string" && /^20\d\d-\d\d-\d\d$/.test(d) && !isNaN(Date.parse(d)) ? d : "";
+const todayIso = () => { const n = new Date(); return [n.getFullYear(), String(n.getMonth() + 1).padStart(2, "0"), String(n.getDate()).padStart(2, "0")].join("-"); };
+const daysHeld = d => okDate(d) && d <= todayIso() ? Math.round((Date.parse(todayIso()) - Date.parse(d)) / 864e5) : null;
+const APP = !!window.PORTFEL_APP;   // telefon app-ı (GitHub Pages): yalnız mövqelərə baxış, analiz yoxdur
+const $ = id => document.getElementById(id);
+const fmt = (v, d) => v == null || isNaN(v) ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const usd = (v, d = 2) => v == null || isNaN(v) ? "—" : (v < 0 ? "−$" : "$") + fmt(Math.abs(v), d);
+const px = v => v == null || isNaN(v) ? "—" : v > 0 && v < 0.01 ? String(+v.toPrecision(4)) : fmt(v, v >= 1000 ? 0 : v >= 1 ? 2 : 4);
+const pct = (v, d = 1) => v == null || isNaN(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v), d) + "%";
+const cls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
+const BR = { abb: "ABB İnvest", bb: "Birbank İnvest", cap: "Capital.com" };   // səhmin alındığı yer
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+
+/* Fayl kimi açılan səhifədən (file://) yerli serverə keçəndə mövqelər ünvanın #import hissəsi ilə ötürülür
+   (bu hissə serverə və internetə göndərilmir). */
+const IS_HTTP = location.protocol.startsWith("http"), SERVER = "http://localhost:8765/portfolio.html", LSM = "portfolio.moved.v2", LSE = "portfolio.edited.v1", LSC = "portfolio.cash.v1";
+let movedNote = "";
+(function importFromHash() {
+  const m = location.hash.match(/^#import=(.+)$/); if (!IS_HTTP || !m) return;
+  history.replaceState(null, "", location.pathname);
+  try {
+    const d = JSON.parse(decodeURIComponent(m[1])); if (!Array.isArray(d.h)) return;
+    const inc = d.h.map(x => ({ sym: String(x.sym || "").toUpperCase().slice(0, 15), qty: Math.max(0, +x.qty || 0), buy: Math.max(0, +x.buy || 0), ...(x.crypto ? { crypto: true } : {}), ...(x.own ? { own: true } : {}), ...(okDate(x.date) ? { date: x.date } : {}), ...(+x.amt ? { amt: +x.amt } : {}), ...(BR[x.br] ? { br: x.br } : {}) })).filter(x => x.sym);
+    const cur = JSON.parse(localStorage.getItem(LS) || "[]"), by = new Map(cur.map(x => [x.sym, x])), ed = new Set(d.e || []), got = [];
+    const isStart = x => PLAN.start.some(s => s.sym === x.sym && s.qty === x.qty && s.buy === x.buy);
+    for (const x of inc) {   // qalığı olan sətri yalnız istifadəçinin öz dəyişikliyi əvəz edir, plan (say 0) sətri heç vaxt
+      const c = by.get(x.sym), curHeld = c && +c.qty > 0;
+      const take = !cur.length || (ed.has(x.sym) && (x.qty > 0 || x.own || curHeld)) || (d.f && x.qty > 0 && !curHeld && !isStart(x));
+      if (take) { by.set(x.sym, x); if (x.qty > 0 && cur.length) got.push(x.sym); }
+    }
+    localStorage.setItem(LS, JSON.stringify([...by.values()]));
+    if (got.length) movedNote = "Fayl səhifəsindən köçürüldü: " + got.join(", ");
+    if (d.c != null && !isNaN(d.c) && (ed.has("$cash") || localStorage.getItem(LSC) == null)) localStorage.setItem(LSC, +d.c);
+  } catch (e) {}
+})();
+/* fayl rejimində əl ilə dəyişdirilən simvollar: canlı rejimə keçəndə yalnız onlar oradakı yazını əvəz edir */
+function markEdited(...syms) {
+  if (IS_HTTP) return;
+  localStorage.setItem(LSE, JSON.stringify([...new Set([...JSON.parse(localStorage.getItem(LSE) || "[]"), ...syms.filter(Boolean)])]));
+}
+let holdings = load();
+let prices = JSON.parse(localStorage.getItem(LSP) || "{}");   // sym -> {price, prev, src, t}
+let mode = "offline", timer = null;
+let forecasts = JSON.parse(localStorage.getItem("portfolio.forecasts.v2") || "{}");  // sym -> {m1:{median,lo,hi}, m3:{…}, t}
+
+let ALL = {}, allTime = 0, allLabel = "";   // son analizdə yoxlanan bütün aktivlər: sym -> {p, m1, m3}
+/* 1 / 3 ay gözlənilən: əvvəlcə agentlərin hesabı (PLAN.expect), yoxdursa eyni üsulla avtomatik model proqnozu */
+function fcOf(sym, hz = "m1") {
+  const e = PLAN.expect.find(x => x[0] === sym);
+  if (e) { const a = e[hz === "m1" ? 2 : 3]; return { median: a[0], lo: a[1], hi: a[2], src: `agent ${PLAN.updated.slice(8, 10)}.${PLAN.updated.slice(5, 7)}` }; }
+  if (ALL[sym] && ALL[sym][hz]) { const a = ALL[sym][hz]; return { median: a[0], lo: a[1], hi: a[2], src: "agent " + allLabel }; }
+  const f = forecasts[sym] && forecasts[sym][hz];
+  return f && f.median ? { ...f, src: "model (avto)" } : null;
+}
+function lognormalFc(closes, price, days) {   // serve.py ilə eyni üsul
+  const r = []; for (let i = 1; i < closes.length; i++) if (closes[i] && closes[i - 1]) r.push(Math.log(closes[i] / closes[i - 1]));
+  if (r.length < 60) return null;
+  const mu = r.reduce((a, b) => a + b, 0) / r.length, sd = Math.sqrt(r.reduce((a, b) => a + (b - mu) ** 2, 0) / (r.length - 1));
+  const s = sd * Math.sqrt(days), med = price * Math.exp(-0.5 * s * s);
+  return { median: med, lo: med * Math.exp(-0.674 * s), hi: med * Math.exp(0.674 * s) };
+}
+async function fetchForecasts(list) {
+  const need = list.filter(h => h.sym && !PLAN.expect.some(x => x[0] === h.sym) && !ALL[h.sym]
+    && !(forecasts[h.sym] && Date.now() - forecasts[h.sym].t < 6 * 3600e3));
+  if (!need.length) return;
+  const t = Date.now();
+  if (mode === "server") {
+    const syms = need.map(h => isCrypto(h) ? h.sym + "-USD" : h.sym);
+    const j = await (await fetch("/api/forecast?s=" + encodeURIComponent(syms.join(",")), { cache: "no-store" })).json();
+    need.forEach((h, i) => { const f = j[syms[i]]; if (f && f.m1) forecasts[h.sym] = { m1: f.m1, m3: f.m3, t }; });
+  } else {
+    await Promise.all(need.filter(isCrypto).map(async h => {
+      try { const id = CG_IDS[h.sym] || h.sym.toLowerCase();
+        const j = await (await fetch(`https://api.coingecko.com/api/v3/coins/${id}/market_chart?vs_currency=usd&days=365&interval=daily`)).json();
+        const c = j.prices.map(p => p[1]), last = c[c.length - 1];
+        const m1 = lognormalFc(c, last, 30), m3 = lognormalFc(c, last, 90); if (m1) forecasts[h.sym] = { m1, m3, t };
+      } catch (e) {} }));
+  }
+  localStorage.setItem("portfolio.forecasts.v2", JSON.stringify(forecasts));
+}
+
+const CRYPTO = new Set(Object.keys(CG_IDS));
+// aktivin loqosu: hazır fayl (icons/ kripto, icons/s/ səhm; tools/icons.py); faylı olmayan aktiv üçün hərf
+const noIco = new Set(), icoLetter = s => `<span class="ic" aria-hidden="true">${esc(s[0])}</span>`;
+const ico = h => { if (!h.sym) return ""; const c = isCrypto(h), k = (c ? "" : "s/") + h.sym;
+  return noIco.has(k) || (c && !CRYPTO.has(h.sym)) ? icoLetter(h.sym) : `<img class="ic" src="icons/${c ? "" : "s/"}${esc(encodeURIComponent(h.sym))}.png" data-k="${esc(k)}" alt="" width="20" height="20">`; };
+document.addEventListener("error", e => { const i = e.target; if (!i.dataset || !i.dataset.k) return; noIco.add(i.dataset.k); i.outerHTML = icoLetter(i.dataset.k.replace(/^s\//, "")); }, true);
+const isCrypto = h => h.crypto === true || CRYPTO.has(h.sym);
+
+function load() {
+  let h = null;
+  try { h = JSON.parse(localStorage.getItem(LS)); } catch (e) {}
+  if (!Array.isArray(h) || !h.length) h = PLAN.start.map(x => ({ ...x }));
+  // köhnə formatdan keçid: E planının avtomatik doldurulmuş sayları plan (0) olur
+  const oldDefaults = {};
+  h = h.map(x => {
+    const r = { sym: String(x.sym || "").toUpperCase(), qty: +x.qty || 0, buy: +x.buy || 0 };
+    if (x.crypto || x.type === "crypto") r.crypto = true;
+    if (x.amt) r.amt = x.amt;
+    if (x.own && r.sym) r.own = true;
+    if (okDate(x.date)) r.date = x.date;
+    if (BR[x.br]) r.br = x.br;
+    if (x.note === "plan" && oldDefaults[r.sym] === r.qty) r.qty = 0;
+    return r;
+  });
+  return mergeRecs(h);
+}
+// Planı yenilə: "mövcud" sətirlər toxunulmaz qalır, plan sətirləri həmişə son analizin top 5-i ilə əvəz olunur.
+function mergeRecs(h) {
+  const own = h.filter(x => status(x) === "mövcud"), syms = new Set(own.map(x => x.sym));
+  h = [...own, ...PLAN.recommend.slice(0, MAX_PLAN).filter(r => !syms.has(r.sym)).map(r => ({ sym: r.sym, qty: 0, buy: r.buy, amt: r.amt }))];
+  localStorage.setItem(LS, JSON.stringify(h));
+  return h;
+}
+function save() { localStorage.setItem(LS, JSON.stringify(holdings)); }
+// canlı qiymət; yoxdursa (və ya analizdən köhnədirsə) son analizin qiyməti
+function priceOf(h) {
+  const p = prices[h.sym], a = ALL[h.sym];
+  if (p && (!a || (p.t || 0) >= allTime)) return p;
+  if (a) return { price: a.p, src: allLabel + (APP ? " (günlük qiymət)" : " (analiz)") };
+  return PLAN.lastKnown[h.sym] != null ? { price: PLAN.lastKnown[h.sym], src: "11.12 (köhnə)" } : null;
+}
+
+/* ---------- qiymət mənbələri ---------- */
+async function detectMode() {
+  if (APP) { mode = "direct"; return; }
+  if (location.protocol.startsWith("http")) {
+    try { const r = await fetch("/api/quote?s=SPY", { cache: "no-store" }); if (r.ok) { mode = "server"; return; } } catch (e) {}
+  }
+  mode = "direct";
+}
+async function fetchServer(list) {
+  const syms = list.map(h => isCrypto(h) ? h.sym + "-USD" : h.sym);
+  const r = await fetch("/api/quote?s=" + encodeURIComponent(syms.join(",")), { cache: "no-store" });
+  const j = await r.json(); const t = Date.now();
+  const miss = [];
+  list.forEach((h, i) => { const q = j[syms[i]]; if (q && q.price != null) prices[h.sym] = { price: q.price, prev: q.prev, src: "Yahoo", t };
+    else if (!isCrypto(h)) miss.push(h); });
+  if (miss.length) {   // tanınmayan simvol: kripto kimi yoxla (məs. PEPE → PEPE-USD)
+    const j2 = await (await fetch("/api/quote?s=" + encodeURIComponent(miss.map(h => h.sym + "-USD").join(",")), { cache: "no-store" })).json();
+    miss.forEach(h => { const q = j2[h.sym + "-USD"]; if (q && q.price != null) { h.crypto = true; prices[h.sym] = { price: q.price, prev: q.prev, src: "Yahoo", t }; } });
+    save();
+  }
+}
+const getJson = async u => { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+  try { const r = await fetch(u, { cache: "no-store", signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } };
+// Binance → Coinbase → CoinGecko (pulsuz limiti tez dolur); qaytarır: heç yerdən qiyməti gəlməyən simvollar
+async function fetchCrypto(list) {
+  const left = [], put = (h, price, prev, src) => { if (!(price > 0)) throw new Error("qiymət yoxdur"); prices[h.sym] = { price, prev: prev > 0 ? prev : null, src, t: Date.now() }; };
+  await Promise.all(list.map(async h => { const s = encodeURIComponent(h.sym);
+    try { const q = await getJson(`https://data-api.binance.vision/api/v3/ticker/24hr?type=MINI&symbol=${s}USDT`);
+      if (!(q.count > 0) || Date.now() - q.closeTime > 36e5) throw new Error("ticarət dayanıb"); put(h, +q.lastPrice, +q.openPrice, "Binance"); return; } catch (e) {}
+    try { const q = await getJson(`https://api.exchange.coinbase.com/products/${s}-USD/stats`); put(h, +q.last, +q.open, "Coinbase"); return; } catch (e) {}
+    left.push(h); }));
+  if (left.length) await fetchGecko(left).catch(() => {});
+  return left.filter(h => !prices[h.sym] || Date.now() - prices[h.sym].t > 6e4).map(h => h.sym);
+}
+async function fetchGecko(list) {
+  const ids = list.map(h => CG_IDS[h.sym] || h.sym.toLowerCase());
+  const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=" + ids.join(",") + "&vs_currencies=usd&include_24hr_change=true");   // "no-store" yazmayın: brauzerdə CoinGecko sorğusu onda alınmır
+  if (!r.ok) throw new Error(r.status);   // 429 = çox sorğu: köhnə qiymət təzə kimi görünməsin
+  const j = await r.json(); const t = Date.now();
+  list.forEach((h, i) => { const q = j[ids[i]]; if (q && q.usd != null)
+    prices[h.sym] = { price: q.usd, prev: q.usd_24h_change != null ? q.usd / (1 + q.usd_24h_change / 100) : null, src: "CoinGecko", t }; });
+}
+async function refresh(quiet) {   // quiet === true: app-ın avtomatik yeniləməsi
+  if (quiet !== true) $("status").textContent = "Qiymətlər yenilənir…";
+  const list = holdings.filter(h => h.sym);
+  const errs = [];
+  try {
+    if (mode === "server") await fetchServer(list);
+    else {
+      const c = list.filter(isCrypto);
+      if (c.length) { const bad = await fetchCrypto(c); if (bad.length) errs.push(`kripto (${bad.map(esc).join(", ")})`); }
+      if (!APP && c.length < list.length) errs.push("canlı səhm qiymətləri (Portfel.bat işləmir)");
+    }
+  } catch (e) { errs.push("bağlantı"); }
+  localStorage.setItem(LSP, JSON.stringify(prices));
+  try { if (!APP) await fetchForecasts(list); } catch (e) { errs.push("proqnoz"); }
+  const D = new Date(), now = D.toLocaleString("az-AZ"), cs = [...new Set(list.filter(isCrypto).map(h => prices[h.sym]?.src).filter(Boolean))].join(", ") || "Binance";
+  $("status").innerHTML = (APP ? `Yeniləndi ${String(D.getHours()).padStart(2, "0")}:${String(D.getMinutes()).padStart(2, "0")} · kripto: ${cs} · səhm: ${allLabel || "—"} qiyməti` : `Son yeniləmə: ${now} · Mənbə: ${mode === "server" ? "yerli server → Yahoo Finance" : `${cs} (kripto), son analiz (səhm)`}`)
+    + (errs.length ? ` · <span class="neg">alınmadı: ${errs.join(", ")} — son məlum qiymət göstərilir</span>` : "");
+  if (quiet !== true || !window.appEditing()) render();   // yazılan xana yarımçıq silinməsin
+}
+
+/* ---------- hesab və göstərmə ---------- */
+function compute() {
+  const rows = holdings.map(h => {
+    const p = priceOf(h); const price = p ? p.price : null;
+    const value = price != null ? h.qty * price : null, cost = h.qty * h.buy;
+    const pnl = value != null ? value - cost : null;
+    return { ...h, type: isCrypto(h) ? "crypto" : "stock", price, src: p ? p.src : "—", value, cost,
+             pnl: cost ? pnl : null, pnlPct: pnl != null && cost ? pnl / cost * 100 : null };
+  });
+  // mənfəət/zərər yalnız qiyməti məlum olan mövqelər üzrə: qiyməti gəlməyən aktivin maya dəyəri cəmə düşmür
+  const total = rows.reduce((a, r) => a + (r.value || 0), 0), cost = rows.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0);
+  const crypto = rows.filter(r => r.type === "crypto").reduce((a, r) => a + (r.value || 0), 0);
+  const ai = rows.filter(r => PLAN.limits.aiChips.includes(r.sym)).reduce((a, r) => a + (r.value || 0), 0);
+  rows.forEach(r => r.w = total ? (r.value || 0) / total * 100 : 0);
+  return { rows, total, cost, crypto, stock: total - crypto, ai };
+}
+
+/* korrelyasiya: hist.js-dəki 1 illik günlük gəlirlər, mövqelərin indiki dəyəri çəki kimi; hesablama cihazın özündə gedir.
+   Səhm yalnız səhmlərlə, kripto yalnız kriptolarla; əlinizdə olan aktiv portfelin qalan hissəsi ilə müqayisə olunur */
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", retCache = {};
+function rets(kind, sym) {
+  const s = window.HIST && HIST[kind] && Object.hasOwn(HIST[kind], sym) ? HIST[kind][sym] : null; if (!s) return null;
+  return retCache[kind + sym] ??= Array.from({ length: s.length / 2 }, (_, i) => s[2 * i] === "." ? NaN : (B64.indexOf(s[2 * i]) * 64 + B64.indexOf(s[2 * i + 1]) - 2048) * .0002);
+}
+function corrOf(sym, kind, rows) {
+  const x = rets(kind, sym), ps = rows.filter(r => r.type === kind && r.sym !== sym && r.value > 0).map(r => [r.value, rets(kind, r.sym)]).filter(p => p[1]);
+  if (!x || !ps.length) return null;
+  const W = ps.reduce((a, p) => a + p[0], 0), v = []; x.forEach((a, i) => { const b = ps.reduce((q, p) => q + p[0] / W * p[1][i], 0); if (!isNaN(a + b)) v.push([a, b]); });
+  if (v.length < 60) return null;
+  const ma = v.reduce((q, p) => q + p[0], 0) / v.length, mb = v.reduce((q, p) => q + p[1], 0) / v.length; let ab = 0, aa = 0, bb = 0;
+  for (const [a, b] of v) { ab += (a - ma) * (b - mb); aa += (a - ma) ** 2; bb += (b - mb) ** 2; }
+  return aa && bb ? ab / Math.sqrt(aa * bb) : null;
+}
+function loadHist() {   // <script> kimi: səhifə serversiz açılanda da işləyir
+  const s = document.createElement("script"); s.src = "hist.js" + (APP ? "" : "?ts=" + Date.now());
+  s.onload = () => { s.remove(); for (const k in retCache) delete retCache[k]; if (!window.appEditing || !window.appEditing()) render(); renderAnalysis(); }; document.head.append(s);
+}
+const CORR_T = "Son 1 ilin günlük gəlirləri ilə: səhm səhm portfelinizlə, kripto kripto portfelinizlə müqayisə olunur (aktivin özü çıxılmaqla). 1-ə yaxın: birlikdə qalxıb düşür. 0-a yaxın: asılı deyil, riski daha yaxşı bölür";
+
+function fcCell(r, hz = "m1") {
+  const f = fcOf(r.sym, hz);
+  if (!r.sym) return "—";
+  if (!f) return `<span class="range">${mode === "server" || isCrypto(r) ? "hesablanır…" : APP ? "siyahıda yoxdur" : "Portfel.bat lazımdır"}</span>`;
+  if (!r.price) return "—";
+  const ch = (f.median / r.price - 1) * 100;
+  return `<b class="${cls(ch)}" title="Median ${px(f.median)} · ~50% aralıq ${px(f.lo)} – ${px(f.hi)} · ${f.src}">${pct(ch, 1)}</b>`;
+}
+function fcSum(rs, hz = "m1") {   // mövcud mövqelərin gözlənilən dəyişməsi, %-lə (median, dəyərə görə çəkili)
+  const held = rs.filter(r => +r.qty > 0 && r.price); if (!held.length) return "—";
+  let v = 0, now = 0; for (const r of held) { const f = fcOf(r.sym, hz); if (!f) return "—"; v += r.qty * f.median; now += r.qty * r.price; }
+  const ch = (v / now - 1) * 100;
+  return `<b class="${cls(ch)}" title="${usd(now)} → ${usd(v)}">${pct(ch, 1)}</b>`;
+}
+
+const openPos = new Set();   // telefonda açıq (redaktə olunan) sətirlər
+const openOnly = y => { openPos.clear(); openPos.add(y); };
+/* telefon cədvəli: kompüterdəki bütün sütunlar, yana sürüşür, aktivin adı sabit qalır; redaktə sətrə basanda aşağıda açılır */
+function renderMobile() {
+  const { rows, total, cost } = compute(), pnl = total - cost, d = v => v ? v.split("-").reverse().join(".") : "—";
+  const own = rows.some(r => status(r) === "mövcud");
+  $("mhint").innerHTML = own ? `Qalan sütunlar üçün cədvəli yana sürüşdürün. Dəyişmək üçün aktivə basın.`
+    : `<div class="warnbox">Bu cihazda hələ mövqe yoxdur. ${APP ? `Aşağıda "Kompüterdən köçür" və ya "+ Aktiv əlavə et" basın.` : `"+ Aktiv əlavə et" basın.`}</div>`;
+  const kc = r => `<td>${corr(corrOf(r.sym, r.type, rows))}</td>`, KH = "Portfellə<br>korr.";
+  const row = (r, i) => { const pl = status(r) === "plan", o = openPos.has(r.sym), x = v => pl ? "—" : v;
+    return `<tr data-open="${i}" class="${pl ? "pl" : ""} ${o ? "on" : ""}"><th scope="row"><button type="button" aria-expanded="${o}">${ico(r)}${esc(r.sym || "yeni")}</button></th><td><b>${px(r.price)}</b></td><td>${pl ? `<span class="tag">plan</span>` : `<b>${usd(r.value)}</b>`}</td><td class="${pl ? "" : cls(r.pnl)}">${x(usd(r.pnl))}</td>`
+      + `<td class="fc">${fcCell(r)}</td><td class="fc">${fcCell(r, "m3")}</td><td>${x(fmt(r.w, 1) + "%")}</td>${APP ? kc(r) : ""}<td>${x(+r.qty)}</td><td>${px(r.buy)}</td><td>${x(d(r.date))}</td><td>${x(daysHeld(r.date) ?? "—")}</td>${APP ? "" : kc(r)}<td>${x(usd(r.cost))}</td><td class="${pl ? "" : "pos"}">${status(r)}</td><td>${r.type === "stock" && !pl ? (BR[r.br] || "—") : ""}</td></tr>`; };
+  const sum = (label, rs, v, c, k) => `<tr class="${k}"><th scope="row">${label}</th><td></td><td>${usd(v)}</td><td class="${cls(v - c)}">${usd(v - c)}</td><td class="fc">${fcSum(rs)}</td><td class="fc">${fcSum(rs, "m3")}</td><td>${fmt(total ? v / total * 100 : 0, 1)}%</td><td></td><td></td><td></td><td></td><td></td><td>${usd(c)}</td><td></td><td></td></tr>`;
+  const part = (label, k) => { const rs = rows.filter(r => r.type === k), v = rs.reduce((a, r) => a + (r.value || 0), 0), c = rs.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0);
+    return sum(label, rs, v, c, "grp") + rows.map((r, i) => r.type === k ? row(r, i) : "").join(""); };
+  const w = $("mscroll"), left = w.scrollLeft;
+  $("mtable").innerHTML = `<thead><tr>${["Aktiv", "Bazar<br>qiyməti", "Dəyər", "Mənfəət /<br>zərər", "1 ay<br>sonra", "3 ay<br>sonra", "Çəki", ...(APP ? [KH] : []), "Say", "Alış<br>qiyməti", "Alış<br>tarixi", "Gün", ...(APP ? [] : [KH]), "Xərc", "Status", "Broker"].map(h => `<th scope="col"${/ ay<br>/.test(h) ? ` class="fc"` : ""}>${h}</th>`).join("")}</tr></thead><tbody>`
+    + part("Səhmlər", "stock") + part("Kripto", "crypto") + sum("Cəmi", rows, total, cost, "grp all") + `</tbody>`;
+  w.scrollLeft = left;
+}
+function render() {
+  const S = compute(), { rows, total, cost } = S;
+  const pnl = total - cost, cPct = total ? S.crypto / total * 100 : 0, aiPct = total ? S.ai / total * 100 : 0;
+  const maxPos = rows.reduce((m, r) => r.w > m.w ? r : m, { w: 0, sym: "—" });
+  const drift = cPct - PLAN.targetCrypto;
+
+  const part = (k, v) => { const c = rows.reduce((a, r) => a + (r.type === k && r.value != null ? r.cost : 0), 0), g = v - c; return [`<span class="${cls(g)}">${usd(g)}</span>`, c ? pct(g / c * 100) : "—"]; };
+  const share = (p, t) => `payı ${fmt(total ? p : 0, 1)}%, hədəf ${t}%`;
+  $("kpis").innerHTML = (APP ? [      // app-da 4 kart (istifadəçi qərarı, 12.12.2026)
+    ["Səhm, ümumi dəyər", usd(S.stock), share(100 - cPct, 100 - PLAN.targetCrypto)],
+    ["Kripto, ümumi dəyər", usd(S.crypto), share(cPct, PLAN.targetCrypto)],
+    ["Səhm, mənfəət / zərər", ...part("stock", S.stock)],
+    ["Kripto, mənfəət / zərər", ...part("crypto", S.crypto)]
+  ] : [
+    ["Portfel dəyəri", usd(total), `xərc ${usd(cost)}`],
+    ["Mənfəət / zərər", `<span class="${cls(pnl)}">${usd(pnl)}</span>`, ""],
+    ["Kripto / Səhm", `${fmt(cPct, 1)}% / ${fmt(100 - cPct, 1)}%`, `hədəf ${PLAN.targetCrypto} / ${100 - PLAN.targetCrypto} <span class="xs">(${drift >= 0 ? "+" : "−"}${fmt(Math.abs(drift), 1)} f.b.)</span>`],
+    ["AI çip payı", `${fmt(aiPct, 1)}%`, `limit ${PLAN.limits.maxTheme}%`],
+    ["Ən böyük mövqe", `${esc(maxPos.sym)} ${fmt(maxPos.w, 1)}%`, `limit ${PLAN.limits.maxPosition}%`]
+  ]).map(k => `<div class="card kpi"><div class="label">${k[0]}</div><div class="value">${k[1]}</div><div class="note">${k[2]}</div></div>`).join("");
+
+  // mövqelər (redaktə olunan)
+  const brSel = (r, i) => isCrypto(r) || !r.sym || status(r) === "plan" ? `<span class="range" style="margin:0">—</span>` : `<select class="br" data-i="${i}" data-f="br" aria-label="Broker"><option value="">seçin</option>${Object.entries(BR).map(([k, v]) => `<option value="${k}"${r.br === k ? " selected" : ""}>${v.replace(" İnvest", "").replace(".com", "")}</option>`).join("")}</select>`;
+  const kc = r => `<td class="c-corr" data-l="Portfellə korr.">${corr(corrOf(r.sym, r.type, rows))}</td>`, KH = `<th title="${CORR_T}">Portfellə<br>korr.</th>`, gap = `<td class="c-none"></td>`, cs = APP ? 6 : 7;
+  const line = (r, i) => `<tr class="pos-row ${status(r) === "plan" ? "is-plan" : ""} ${openPos.has(r.sym) ? "open" : ""}">
+    <td class="l c-sym" data-l="Aktiv">${ico(r)}<input class="sym" aria-label="Aktiv" data-i="${i}" data-f="sym" value="${esc(r.sym)}"></td>
+    <td data-l="Say"><input class="num" type="number" inputmode="decimal" step="any" min="0" aria-label="Say" data-i="${i}" data-f="qty" value="${r.qty}"></td>
+    <td data-l="Alış qiyməti"><input class="num" type="number" inputmode="decimal" step="any" min="0" aria-label="Alış qiyməti" data-i="${i}" data-f="buy" value="${r.buy}"></td>
+    <td class="l own-only" data-l="Alış tarixi">${status(r) === "plan" ? `<span class="range" style="margin:0">—</span>` : `<input class="date" type="date" max="${todayIso()}" data-i="${i}" data-f="date" value="${esc(r.date || "")}" aria-label="Alış tarixi">`}</td>
+    <td class="own-only" data-l="Gün" data-days="${i}">${status(r) === "plan" ? "—" : daysHeld(r.date) ?? "—"}</td>${APP ? "" : kc(r)}
+    <td data-l="Bazar qiyməti" title="Mənbə: ${esc(r.src)}">${px(r.price)}</td>
+    <td class="own-only" data-l="Xərc">${usd(r.cost)}</td><td class="own-only" data-l="Dəyər">${usd(r.value)}</td>
+    <td class="own-only ${cls(r.pnl)}" data-l="Mənfəət / zərər">${usd(r.pnl)}</td>
+    <td class="fc" data-l="1 ay sonra">${fcCell(r)}</td><td class="fc" data-l="3 ay sonra">${fcCell(r, "m3")}</td>
+    <td class="l own-only" data-l="Çəki">${fmt(r.w, 1)}%</td>${APP ? kc(r) : ""}
+    <td class="l c-st" data-l="Status"><select class="st ${status(r) === "plan" ? "plan" : "own"}" data-i="${i}" data-f="st" aria-label="Status"><option${status(r) === "mövcud" ? " selected" : ""}>mövcud</option><option value="plan"${status(r) === "plan" ? " selected" : ""}>${APP ? "sil" : "plan"}</option></select></td><td class="l own-only c-br" data-l="Broker">${brSel(r, i)}</td><td class="m-close"><button type="button" data-det="${esc(r.sym)}">Təhlilə bax</button><button type="button" class="primary" data-close>Hazır</button></td></tr>`;
+  const sub = (label, t) => { const rs = rows.filter(r => r.type === t); const v = rs.reduce((a, r) => a + (r.value || 0), 0), c = rs.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0);
+    return `<tr class="group"><td class="l c-name" colspan="${cs}">${label}</td><td data-l="Xərc">${usd(c)}</td><td data-l="Dəyər">${usd(v)}</td><td class="${cls(v - c)}" data-l="Mənfəət / zərər">${usd(v - c)}</td><td class="fc" data-l="1 ay sonra">${fcSum(rs)}</td><td class="fc" data-l="3 ay sonra">${fcSum(rs, "m3")}</td><td class="l" data-l="Çəki">${fmt(total ? v / total * 100 : 0, 1)}%</td>${APP ? gap : ""}<td class="c-none"></td><td class="c-none"></td></tr>`; };
+  const idx = rows.map((r, i) => i);
+  $("holdings").innerHTML = `<thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th class="l">Alış tarixi</th><th title="Alış tarixindən bu günə qədər keçən gün sayı">Gün</th>${APP ? "" : KH}<th>Bazar qiy.</th>
+    <th>Xərc</th><th>Dəyər</th><th>Mənfəət / zərər</th><th class="fc" title="Cari qiymətə görə gözlənilən dəyişmə (median). Üzərinə gəlin: qiymət və aralıq">1 ay sonra</th><th class="fc" title="Cari qiymətə görə gözlənilən dəyişmə (median). Üzərinə gəlin: qiymət və aralıq">3 ay sonra</th><th class="l">Çəki</th>${APP ? KH : ""}<th class="l">Status</th><th class="l" title="Səhmin alındığı yer">Broker</th></tr></thead><tbody>`
+    + idx.filter(i => rows[i].type === "stock").map(i => line(rows[i], i)).join("") + sub("Səhmlər", "stock")
+    + idx.filter(i => rows[i].type === "crypto").map(i => line(rows[i], i)).join("") + sub("Kripto", "crypto")
+    + `<tr class="total"><td class="l c-name" colspan="${cs}">PORTFEL</td><td data-l="Xərc">${usd(cost)}</td><td data-l="Dəyər">${usd(total)}</td><td class="${cls(pnl)}" data-l="Mənfəət / zərər">${usd(pnl)}</td><td class="fc" data-l="1 ay sonra">${fcSum(rows)}</td><td class="fc" data-l="3 ay sonra">${fcSum(rows, "m3")}</td><td class="l c-none">100%</td>${APP ? gap : ""}<td class="c-none"></td><td class="c-none"></td></tr></tbody>`;
+  renderMobile(); renderSold(); renderBrokers(); if (!APP) { renderRebal(); renderRisk(); }
+}
+
+/* ---------- satılmış aktivlər: say azalanda və ya aktiv çıxanda satış qeydə alınır (bu cihazda, köçürmə ilə o biri cihaza da) ---------- */
+const LSS = "portfolio.sold.v1";
+let sold = (() => { try { const s = JSON.parse(localStorage.getItem(LSS)); return Array.isArray(s) ? s : []; } catch (e) { return []; } })();
+const saleKey = s => [s.sym, s.qty, s.sell, s.d].join("|");
+function saveSold() { sold.sort((a, b) => (b.d || "").localeCompare(a.d || "")); localStorage.setItem(LSS, JSON.stringify(sold)); }
+function addSales(list) { const k = new Set(sold.map(saleKey)); list.forEach(s => { if (!k.has(saleKey(s))) { sold.push(s); k.add(saleKey(s)); } }); saveSold(); }
+// soruşur: qiyməti və tarixi ilə satış, yoxsa sadəcə səhv düzəlişi. Qaytarır: "sale" | "fix" | null (ləğv)
+function askSale(h, q) {
+  return new Promise(done => {
+    const D = $("saleDlg"), p = priceOf(h), all = q >= +h.qty - 1e-12;
+    D.innerHTML = `<form method="dialog"><h2>${ico(h)}${esc(h.sym)}: ${all ? "portfeldən çıxır" : `say ${+h.qty} → ${fmt(+h.qty - q, 8).replace(/\.?0+$/, "")}`}</h2>`
+      + `<p>Bu ${all ? "" : `${fmt(q, 8).replace(/\.?0+$/, "")} ədəd `}satılıb? Satışsa, mənfəət / zərər "Satılmış aktivlər" kartında saxlanılacaq.</p>`
+      + `<div class="sale-f"><label class="small">Satış qiyməti<input class="num" id="sPx" type="number" inputmode="decimal" step="any" min="0" value="${p ? +(+p.price).toPrecision(8) : ""}"></label>`
+      + `<label class="small">Satış tarixi<input class="date" id="sDt" type="date" max="${todayIso()}" value="${todayIso()}"></label></div><div class="neg small" id="sErr"></div>`
+      + `<div class="toolbar"><button type="button" class="primary" data-s="sale">Satdım, qeyd et</button><button type="button" data-s="fix">Satış deyil, səhv düzəlişdir</button><button value="">Ləğv et</button></div></form>`;
+    let res = null;
+    D.onclick = e => { const b = e.target.closest("[data-s]"); if (!b) return;
+      if (b.dataset.s === "sale") { const px1 = parseFloat($("sPx").value), d = $("sDt").value;
+        if (!(px1 > 0)) { $("sErr").textContent = "Satış qiymətini yazın."; return; } if (!okDate(d) || d > todayIso()) { $("sErr").textContent = "Tarix düzgün deyil."; return; }
+        addSales([{ sym: h.sym, qty: +q, buy: +h.buy || 0, sell: px1, d, ...(okDate(h.date) ? { bd: h.date } : {}), ...(isCrypto(h) ? { c: true } : {}) }]); res = "sale"; }
+      else res = "fix";
+      D.close(); };
+    D.onclose = () => { D.onclose = null; done(res); };
+    D.showModal();
+  });
+}
+function renderSold() {
+  $("soldCard").hidden = !sold.length; if (!sold.length) return;
+  const d = v => v ? v.split("-").reverse().join(".") : "—", days = s => okDate(s.bd) && okDate(s.d) ? Math.round((Date.parse(s.d) - Date.parse(s.bd)) / 864e5) : "—";
+  const sum = f => { const r = sold.filter(f), c = r.reduce((a, s) => a + s.qty * s.buy, 0), v = r.reduce((a, s) => a + s.qty * s.sell, 0); return { n: r.length, c, v, g: v - c }; };
+  const S = sum(s => !s.c), C = sum(s => s.c), A = sum(() => true);
+  const kp = (t, x) => `<div><div class="label">${t}</div><div class="value ${cls(x.g)}">${usd(x.g)}</div><div class="note">${x.c ? pct(x.g / x.c * 100) : "—"} · ${x.n} satış</div></div>`;
+  $("sold").innerHTML = `<div class="sold-k">${kp("Cəmi, reallaşmış", A)}${kp("Səhm", S)}${kp("Kripto", C)}</div><div class="sold-w"><table><thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th>Satış qiy.</th><th class="l">Alış tarixi</th><th class="l">Satış tarixi</th><th>Gün</th><th>Xərc</th><th>Satış məbləği</th><th>Mənfəət / zərər</th><th>%</th><th></th></tr></thead><tbody>`
+    + sold.map((s, i) => { const c = s.qty * s.buy, v = s.qty * s.sell; return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td>${px(s.buy)}</td><td>${px(s.sell)}</td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
+    + `</tbody></table></div><div class="small" style="margin-top:8px">Mövqenin sayı azalanda və ya aktiv portfeldən çıxanda satış qiyməti soruşulur və burada saxlanılır. Komissiya və vergi daxil deyil.</div>`;
+}
+$("sold").addEventListener("click", e => { const b = e.target.closest("[data-unsell]"); if (!b) return; const s = sold[+b.dataset.unsell];
+  if (s && confirm(`${s.sym} satış qeydi silinsin? (${+s.qty} ədəd, ${d2(s.d)})`)) { sold.splice(+b.dataset.unsell, 1); saveSold(); renderSold(); } });
+const d2 = v => v ? v.split("-").reverse().join(".") : "—";
+
+/* ---------- səhmlər brokerlər üzrə ---------- */
+function renderBrokers() {
+  const { rows } = compute(), st = rows.filter(r => r.type === "stock" && status(r) === "mövcud" && r.value != null);
+  $("brCard").hidden = !st.length; if (!st.length) return;
+  const T = st.reduce((a, r) => a + r.value, 0), keys = [...Object.keys(BR), ""].filter(k => st.some(r => (r.br || "") === k));
+  const line = k => { const rs = st.filter(r => (r.br || "") === k), v = rs.reduce((a, r) => a + r.value, 0), c = rs.reduce((a, r) => a + r.cost, 0);
+    return `<tr><td class="l"><b>${k ? BR[k] : "Seçilməyib"}</b></td><td><b>${fmt(T ? v / T * 100 : 0, 1)}%</b><div class="bar"><i style="width:${T ? v / T * 100 : 0}%"></i></div></td><td>${usd(v)}</td><td class="${cls(v - c)}">${usd(v - c)}</td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td>${usd(c)}</td><td class="l">${rs.map(r => ico(r) + esc(r.sym)).join(" ")}</td></tr>`; };
+  const c = st.reduce((a, r) => a + r.cost, 0);
+  $("brk").innerHTML = `<div class="sold-w"><table><thead><tr><th class="l">Broker</th><th>Səhm portfelində payı</th><th>Dəyər</th><th>Mənfəət / zərər</th><th>%</th><th>Xərc</th><th class="l">Səhmlər</th></tr></thead><tbody>${keys.map(line).join("")}`
+    + `<tr class="total"><td class="l"><b>Cəmi</b></td><td><b>100%</b></td><td>${usd(T)}</td><td class="${cls(T - c)}">${usd(T - c)}</td><td class="${cls(T - c)}">${c ? pct((T / c - 1) * 100) : "—"}</td><td>${usd(c)}</td><td></td></tr></tbody></table></div>`
+    + (keys.includes("") ? `<div class="small" style="margin-top:8px">Brokeri seçmək üçün "Mövqelərim" cədvəlində səhmin "Broker" xanasını doldurun.</div>` : "");
+}
+
+/* ---------- depozit portfeli: hər əlavənin günündən faiz gündəlik hesablanır (sadə faiz, illik dərəcə / 365) ---------- */
+const LSDEP = "portfolio.deposits.v1", DEP_BANKS = ["ABB", "Kapital Bank", "PAŞA Bank", "Bank Respublika", "Xalq Bank", "Yelo Bank", "Unibank", "AccessBank", "Rabitəbank", "Bank of Baku", "Yapı Kredi", "Birbank"];
+let deps = (() => { try { const d = JSON.parse(localStorage.getItem(LSDEP)); return Array.isArray(d) ? d : []; } catch (e) { return []; } })(), depOpen = new Set(), depNew = false;
+const saveDeps = () => localStorage.setItem(LSDEP, JSON.stringify(deps));
+const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+function depCalc(x, on = todayIso()) {
+  const adds = x.adds.filter(a => a.d <= on), P = adds.reduce((s, a) => s + a.a, 0), r = x.rate / 100 / 365;
+  const I = adds.reduce((s, a) => s + a.a * r * Math.max(0, dayDiff(a.d, on)), 0);
+  return { P, I, T: P + I, daily: P * r, start: adds.length ? adds.reduce((m, a) => a.d < m ? a.d : m, adds[0].d) : "" };
+}
+const money = (v, c) => c === "USD" ? usd(v) : (v < 0 ? "−" : "") + fmt(Math.abs(v), 2) + " ₼";
+function renderDeps() {
+  const d = v => v ? v.split("-").reverse().join(".") : "—", tot = {};
+  const rowsH = deps.map((x, i) => { const k = depCalc(x), o = depOpen.has(x.id); (tot[x.cur] ??= { P: 0, I: 0, T: 0, daily: 0 }); for (const q of ["P", "I", "T", "daily"]) tot[x.cur][q] += k[q];
+    return `<tr><td class="l"><button type="button" class="lnk" data-dopen="${esc(x.id)}" aria-expanded="${o}">${o ? "▾" : "▸"} <b>${esc(x.bank)}</b></button></td><td><b>${money(k.T, x.cur)}</b></td><td class="pos">${money(k.daily, x.cur)}</td><td class="pos">${money(k.I, x.cur)}</td><td>${fmt(x.rate, 2)}%</td><td>${money(k.P, x.cur)}</td><td class="pos">${money(k.daily * 30, x.cur)}</td><td class="l">${d(k.start)}</td></tr>`
+      ; }).join(""), detH = deps.filter(x => depOpen.has(x.id)).map(x => `<div class="dep-det"><div class="dep-adds"><b>${esc(x.bank)}: əlavələr</b>${x.adds.slice().sort((a, b) => a.d.localeCompare(b.d)).map(a => `<div class="kv"><span>${d(a.d)} · ${a.a < 0 ? "çıxarış" : "əlavə"}</span><span>${money(a.a, x.cur)} <button type="button" class="lnk" data-dadd-del="${esc(x.id)}|${esc(a.d)}|${a.a}">sil</button></span></div>`).join("")}</div>`
+        + `<div class="dep-f"><label class="small">Tarix<input class="date" type="date" max="${todayIso()}" value="${todayIso()}" data-dd="${esc(x.id)}"></label><label class="small">Məbləğ (çıxarış üçün mənfi)<input class="num" type="number" inputmode="decimal" step="any" data-da="${esc(x.id)}"></label><button type="button" class="primary" data-dadd="${esc(x.id)}">Vəsait əlavə et</button></div>`
+        + `<div class="dep-f"><label class="small">Faiz dərəcəsi, illik %<input class="num" type="number" inputmode="decimal" step="any" min="0" value="${x.rate}" data-drate="${esc(x.id)}"></label><button type="button" data-ddel="${esc(x.id)}">Depoziti sil</button></div></div>`).join("");
+  const form = depNew ? `<div class="dep-f dep-new"><label class="small">Bank<input id="dBank" list="dBanks" autocomplete="off"><datalist id="dBanks">${DEP_BANKS.map(b => `<option value="${b}">`).join("")}</datalist></label>`
+    + `<label class="small">Faiz dərəcəsi, illik %<input class="num" id="dRate" type="number" inputmode="decimal" step="any" min="0"></label><label class="small">Valyuta<select id="dCur"><option>AZN</option><option>USD</option></select></label>`
+    + `<label class="small">Başlama tarixi<input class="date" id="dDate" type="date" max="${todayIso()}" value="${todayIso()}"></label><label class="small">Yatırılan məbləğ<input class="num" id="dAmt" type="number" inputmode="decimal" step="any" min="0"></label>`
+    + `<button type="button" class="primary" data-dsave>Yadda saxla</button><button type="button" data-dcancel>Ləğv et</button><div class="neg small" id="dErr" style="flex-basis:100%"></div></div>` : "";
+  $("dep").innerHTML = (deps.length ? `<div class="sold-k">${Object.entries(tot).map(([c, s]) => `<div><div class="label">Cəmi qalıq, ${c}</div><div class="value">${money(s.T, c)}</div><div class="note">yatırılan ${money(s.P, c)} · faiz <span class="pos">${money(s.I, c)}</span> · bu gün <span class="pos">+${money(s.daily, c)}</span></div></div>`).join("")}</div>`
+      + `<div class="sold-w"><table><thead><tr><th class="l">Bank</th><th>Cəmi qalıq</th><th>Gündəlik faiz</th><th>Yığılmış faiz</th><th>Faiz</th><th>Yatırılan</th><th>30 günə</th><th class="l">Başlama</th></tr></thead><tbody>${rowsH}</tbody></table></div>${detH}`
+      : `<span class="range" style="margin:0">Hələ depozit yoxdur.</span>`)
+    + form + (depNew ? "" : `<div class="toolbar" style="margin-top:10px"><button type="button" data-dnew>+ Depozit əlavə et</button></div>`)
+    + `<div class="small" style="margin-top:8px">Faiz hər əlavənin tarixindən gündəlik hesablanır: qalıq × illik faiz / 365. Vəsait əlavə etdikcə gündəlik faiz artır. Sadə faizdir (faiz qalığa əlavə olunmur), vergi çıxılmayıb; bankın faktiki hesabı bir az fərqli ola bilər.</div>`;
+}
+const touchDep = x => { x.u = Date.now(); saveDeps(); renderDeps(); };
+$("dep").addEventListener("click", e => {
+  const g = k => e.target.closest(`[${k}]`)?.getAttribute(k), byId = id => deps.find(x => x.id === id);
+  if (g("data-dnew") != null) { depNew = true; renderDeps(); $("dBank").focus(); return; }
+  if (g("data-dcancel") != null) { depNew = false; renderDeps(); return; }
+  if (g("data-dsave") != null) { const bank = $("dBank").value.trim(), rate = parseFloat($("dRate").value), amt = parseFloat($("dAmt").value), dt = $("dDate").value;
+    if (!bank) return void ($("dErr").textContent = "Bankın adını yazın."); if (!(rate >= 0)) return void ($("dErr").textContent = "Faiz dərəcəsini yazın.");
+    if (!(amt > 0)) return void ($("dErr").textContent = "Məbləği yazın."); if (!okDate(dt) || dt > todayIso()) return void ($("dErr").textContent = "Tarix düzgün deyil.");
+    const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), bank: bank.slice(0, 40), rate, cur: $("dCur").value, adds: [{ d: dt, a: amt }] }; deps.push(x); depNew = false; depOpen.add(x.id); touchDep(x); return; }
+  let id = g("data-dopen"); if (id) { depOpen.has(id) ? depOpen.delete(id) : depOpen.add(id); renderDeps(); return; }
+  id = g("data-dadd"); if (id) { const x = byId(id), a = parseFloat(document.querySelector(`[data-da="${id}"]`).value), dt = document.querySelector(`[data-dd="${id}"]`).value;
+    if (!x || !a || !okDate(dt) || dt > todayIso()) { document.querySelector(`[data-da="${id}"]`).focus(); return; } x.adds.push({ d: dt, a }); touchDep(x); return; }
+  id = g("data-dadd-del"); if (id) { const [i2, dt, a] = id.split("|"), x = byId(i2); if (!x) return; if (x.adds.length < 2) { alert("Son əlavəni silmək olmaz. Depozit lazım deyilsə, \"Depoziti sil\" basın."); return; }
+    if (!confirm(`${dt.split("-").reverse().join(".")} tarixli ${money(+a, x.cur)} silinsin?`)) return; const k = x.adds.findIndex(z => z.d === dt && z.a === +a); if (k >= 0) x.adds.splice(k, 1); touchDep(x); return; }
+  id = g("data-ddel"); if (id) { const x = byId(id); if (x && confirm(`${x.bank} depoziti silinsin?`)) { deps = deps.filter(z => z.id !== id); saveDeps(); renderDeps(); } }
+});
+$("dep").addEventListener("change", e => { const id = e.target.dataset.drate; if (!id) return; const x = deps.find(z => z.id === id), v = parseFloat(e.target.value); if (x && v >= 0) { x.rate = v; touchDep(x); } });
+// köçürmə: bank~faiz~valyuta~id~u~tarix:məbləğ*tarix:məbləğ
+const packDeps = () => deps.map(x => [encodeURIComponent(x.bank), x.rate, x.cur, x.id, x.u || 0, x.adds.map(a => a.d.replace(/-/g, "") + ":" + a.a).join("*")].join("~")).join("_");
+function unpackDeps(s) {
+  return (s || "").split("_").filter(Boolean).map(r => { const [b, rt, c, id, u, ad] = r.split("~");
+    return { bank: decodeURIComponent(b || "").slice(0, 40), rate: +rt, cur: c === "USD" ? "USD" : "AZN", id: String(id || "").replace(/[^a-z0-9]/g, ""), u: +u || 0, adds: (ad || "").split("*").map(z => { const [d, a] = z.split(":"); return { d: isoOf(d), a: +a }; }).filter(a => okDate(a.d) && a.a && isFinite(a.a)) }; })
+    .filter(x => x.bank && x.id && x.rate >= 0 && x.adds.length);
+}
+function mergeDeps(list) { for (const x of list) { const i = deps.findIndex(z => z.id === x.id); if (i < 0) deps.push(x); else if ((x.u || 0) > (deps[i].u || 0)) deps[i] = x; } saveDeps(); renderDeps(); }
+
+const isHeld = sym => holdings.some(h => h.sym === sym && status(h) === "mövcud");
+function renderStatic() {} function renderAnalysis() {} function openDetail() {}
+/* ---------- hadisələr ---------- */
+$("mtable").addEventListener("click", e => { const b = e.target.closest("tr[data-open]"); if (!b) return; const i = b.dataset.open, y = holdings[i].sym;
+  if (openPos.has(y)) openPos.clear(); else openOnly(y); render();
+  if (openPos.size) document.querySelector("#holdings tr.open")?.scrollIntoView({ block: "center", behavior: "smooth" }); else document.querySelector(`#mtable tr[data-open="${i}"] button`)?.focus(); });
+$("holdings").addEventListener("click", e => { const q = e.target.closest("[data-det]"); if (q) { openDetail(q.dataset.det); return; } if (!e.target.closest("[data-close]")) return; openPos.clear(); render(); $("mwrap").scrollIntoView({ block: "nearest" }); });
+$("holdings").addEventListener("change", e => {
+  const i = e.target.dataset.i, f = e.target.dataset.f; if (i == null) return;
+  let v = e.target.value;
+  if (f === "sym") { v = v.trim().toUpperCase().replace(/-USD$/, ""); if (openPos.has(holdings[i].sym)) openOnly(v); delete holdings[i].crypto; }
+  if (f === "br") { if (BR[v]) holdings[i].br = v; else delete holdings[i].br; markEdited(holdings[i].sym); save(); render(); return; }
+  if (f === "date") {   // cədvəl yenidən çəkilmir ki, tarix yazılarkən kursor itməsin
+    if (v && (!okDate(v) || v > todayIso())) { document.querySelector(`[data-days="${i}"]`).textContent = "—"; return; }
+    if (v) holdings[i].date = v; else delete holdings[i].date;
+    document.querySelector(`[data-days="${i}"]`).textContent = daysHeld(v) ?? "—"; markEdited(holdings[i].sym); save(); renderMobile(); return;
+  }
+  const wasPlan = status(holdings[i]) === "plan";
+  if (f === "qty" || f === "buy") v = Math.max(0, parseFloat(v) || 0);
+  if (f === "st") { if (v === "plan") { toPlan(i); return; } holdings[i].own = true; }
+  if (f === "qty" && v === 0 && status(holdings[i]) === "mövcud" && holdings[i].qty > 0) { toPlan(i); return; }
+  if (f === "qty" && v < +holdings[i].qty && holdings[i].sym) { const h = holdings[i], inp = e.target;   // say azaldı: satışdır, yoxsa düzəliş?
+    askSale(h, +h.qty - v).then(r => { if (!r) { inp.value = h.qty; return; } markEdited(h.sym); h.qty = v; save(); render(); renderAnalysis(); renderStatic(); }); return; }
+  markEdited(holdings[i].sym); if (f !== "st") holdings[i][f] = v; if (+holdings[i].qty > 0) delete holdings[i].own; if (wasPlan && status(holdings[i]) === "mövcud" && !holdings[i].date) holdings[i].date = todayIso(); markEdited(holdings[i].sym); save(); render(); renderAnalysis(); renderStatic();
+  if (f === "sym") refresh();
+  if (f === "st") document.querySelector(`input[data-i="${i}"][data-f="qty"]`)?.select();
+});
+// "plan" = əlinizdə yoxdur. Planda yalnız top 5 qalır, ona görə top 5-də olmayan aktiv siyahıdan çıxır.
+async function toPlan(i) {
+  const h = holdings[i], top = PLAN.recommend.slice(0, MAX_PLAN).some(r => r.sym === h.sym);
+  const q = `${h.sym || "Boş sətir"} artıq əlinizdə yoxdur? ` + (+h.qty > 0 ? "Sayı 0 olacaq. " : "") + (APP ? "Siyahıdan silinəcək." : top ? "Plana keçəcək." : "Top 5-də olmadığı üçün siyahıdan çıxacaq.");
+  if (h.sym && +h.qty > 0 ? await askSale(h, +h.qty) : confirm(q)) { markEdited(h.sym); h.qty = 0; delete h.own; delete h.date; holdings = mergeRecs(holdings); }
+  render(); renderAnalysis(); renderStatic();
+}
+$("add").onclick = () => { holdings.push({ sym: "", qty: 0, buy: 0, own: true, date: todayIso() }); openOnly(""); save(); render();
+  document.querySelector(`input.sym[data-i="${holdings.length - 1}"]`)?.focus(); };
+$("export").onclick = () => { const b = new Blob([JSON.stringify(holdings, null, 1)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `portfel-${new Date().toISOString().slice(0, 10)}.json`; a.click(); };
+$("import").onchange = async e => { const f = e.target.files[0]; if (!f) return;
+  try { const h = JSON.parse(await f.text()); if (!Array.isArray(h)) throw 0; localStorage.setItem(LS, JSON.stringify(h)); holdings = load(); markEdited(...holdings.filter(x => +x.qty > 0).map(x => x.sym)); renderAnalysis(); renderStatic(); refresh(); } catch (err) { alert("Fayl oxunmadı: JSON siyahısı gözlənilir."); } };
+$("refresh").onclick = refresh;
+$("auto").onchange = e => { clearInterval(timer); if (e.target.checked) timer = setInterval(refresh, 60000); };
+
+/* ---------- "Analiz et" ---------- */
+$("cash").value = localStorage.getItem(LSC) ?? (APP ? 0 : 500);
+$("cash").onchange = e => { localStorage.setItem(LSC, e.target.value); markEdited("$cash"); };
+const corr = v => v == null ? "—" : (v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
+const pf = v => (v >= 0 ? "+" : "−") + fmt(Math.abs(v * 100), 1) + "%";
+
+async function loadAnalysis() {}
+/* ---------- QR kod (bayt rejimi, M səviyyəsi, versiya 1–20): kənar xidmətə heç nə göndərilmir ---------- */
+function qrMatrix(text) {
+  const ECC = [0,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26], BLK = [0,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16];
+  const raw = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const a = Math.floor(v / 7) + 2; r -= (25 * a - 10) * a - 55; if (v >= 7) r -= 36; } return r >> 3; };
+  const bytes = [...new TextEncoder().encode(text)]; let v = 1;
+  for (;; v++) { if (v > 20) return null; if (bytes.length * 8 + 4 + (v < 10 ? 8 : 16) <= (raw(v) - ECC[v] * BLK[v]) * 8) break; }
+  const cap = raw(v) - ECC[v] * BLK[v], bits = [], put = (x, n) => { for (let i = n - 1; i >= 0; i--) bits.push(x >>> i & 1); };
+  put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8)); put(0, Math.min(4, cap * 8 - bits.length)); while (bits.length % 8) bits.push(0);
+  const data = []; for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+  for (let p = 0xEC; data.length < cap; p ^= 0xEC ^ 0x11) data.push(p);
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= (y >>> i & 1) * x; } return z; };
+  const e = ECC[v], div = Array(e).fill(0); div[e - 1] = 1; let root = 1;
+  for (let i = 0; i < e; i++) { for (let j = 0; j < e; j++) { div[j] = mul(div[j], root); if (j + 1 < e) div[j] ^= div[j + 1]; } root = mul(root, 2); }
+  const nb = BLK[v], total = raw(v), short = nb - total % nb, len = Math.floor(total / nb), D = [], E = [];
+  for (let i = 0, k = 0; i < nb; i++) { const d = data.slice(k, k += len - e + (i < short ? 0 : 1)), r = Array(e).fill(0);
+    for (const b of d) { const f = b ^ r.shift(); r.push(0); div.forEach((c, j) => r[j] ^= mul(c, f)); } D.push(d); E.push(r); }
+  const out = []; for (let i = 0; i <= len - e; i++) D.forEach(d => { if (i < d.length) out.push(d[i]); }); for (let i = 0; i < e; i++) E.forEach(r => out.push(r[i]));
+  const n = v * 4 + 17, m = Array.from({ length: n }, () => Array(n).fill(0)), fn = Array.from({ length: n }, () => Array(n).fill(false));
+  const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) { m[y][x] = c ? 1 : 0; fn[y][x] = true; } };
+  for (let i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  for (const [cx, cy] of [[3, 3], [n - 4, 3], [3, n - 4]]) for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const q = Math.max(Math.abs(dx), Math.abs(dy)); set(cx + dx, cy + dy, q !== 2 && q !== 4); }
+  const al = []; if (v > 1) { const c = Math.floor(v / 7) + 2, st = Math.floor((v * 8 + c * 3 + 5) / (c * 4 - 4)) * 2; for (let p = n - 7; al.length < c - 1; p -= st) al.unshift(p); al.unshift(6); }
+  al.forEach((x, i) => al.forEach((y, j) => { if ((!i && !j) || (!i && j === al.length - 1) || (i === al.length - 1 && !j)) return;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(x + dx, y + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); }));
+  if (v >= 7) { let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const b = v << 12 | r;
+    for (let i = 0; i < 18; i++) { const a = n - 11 + i % 3, c = Math.floor(i / 3); set(a, c, b >>> i & 1); set(c, a, b >>> i & 1); } }
+  const format = k => { let r = k; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); const b = (k << 10 | r) ^ 0x5412, g = i => b >>> i & 1;
+    for (let i = 0; i <= 5; i++) set(8, i, g(i)); set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+    for (let i = 0; i < 8; i++) set(n - 1 - i, 8, g(i)); for (let i = 8; i < 15; i++) set(8, n - 15 + i, g(i)); set(8, n - 8, 1); };
+  format(0); let k = 0;
+  for (let R = n - 1; R >= 1; R -= 2) { if (R === 6) R = 5; for (let t = 0; t < n; t++) for (let j = 0; j < 2; j++) { const x = R - j, y = ((R + 1) & 2) === 0 ? n - 1 - t : t;
+    if (!fn[y][x] && k < out.length * 8) { m[y][x] = out[k >>> 3] >>> (7 - (k & 7)) & 1; k++; } } }
+  const MK = [(x, y) => (x + y) % 2, (x, y) => y % 2, x => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2, (x, y) => x * y % 2 + x * y % 3, (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2];
+  const flip = q => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!fn[y][x] && MK[q](x, y) === 0) m[y][x] ^= 1; };
+  const score = () => { let s = 0, dark = 0; const tr = m[0].map((_, i) => m.map(r => r[i]));
+    for (const g of [m, tr]) for (const r of g) { const t = r.join(""); for (const z of t.match(/0+|1+/g)) if (z.length >= 5) s += z.length - 2; for (const f of ["10111010000", "00001011101"]) for (let i = t.indexOf(f); i >= 0; i = t.indexOf(f, i + 1)) s += 40; }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { dark += m[y][x]; if (x && y && m[y][x] === m[y - 1][x] && m[y][x] === m[y][x - 1] && m[y][x] === m[y - 1][x - 1]) s += 3; }
+    return s + Math.floor(Math.abs(dark * 20 - n * n * 10) / (n * n)) * 10; };
+  let best = 0, bs = Infinity; for (let q = 0; q < 8; q++) { flip(q); format(q); const s = score(); if (s < bs) { bs = s; best = q; } flip(q); }
+  flip(best); format(best); return m;
+}
+const qrSvg = m => { const n = m.length + 8; return `<svg viewBox="0 0 ${n} ${n}" role="img" aria-label="QR kod" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n}v${n}H0z"/><path fill="#000" d="${m.map((r, y) => r.map((c, x) => c ? `M${x + 4} ${y + 4}h1v1h-1z` : "").join("")).join("")}"/></svg>`; };
+
+/* ---------- mövqelərin başqa cihaza köçürülməsi: məlumat yalnız linkin # hissəsindədir, o hissə serverə göndərilmir ---------- */
+const APP_URL = "https://abulfazrs.github.io/portfel/", IOS_TAB = APP && /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
+const packCode = () => "t=" + [Math.max(0, +$("cash").value || 0), ...holdings.filter(h => h.sym && +h.qty > 0).map(h => [encodeURIComponent(h.sym), +h.qty, +h.buy || 0, (h.date || "").replace(/-/g, ""), isCrypto(h) ? "c" : "", ...(h.br && !isCrypto(h) ? [h.br] : [])].join("~"))].join("_");
+// satışlar kodun "!" işarəsindən sonrakı hissəsindədir (vidcetə gedən kodda yoxdur)
+const packSold = () => sold.map(s => [encodeURIComponent(s.sym), +s.qty, +s.buy || 0, +s.sell, (s.d || "").replace(/-/g, ""), (s.bd || "").replace(/-/g, ""), s.c ? "c" : ""].join("~")).join("_");
+// həmişə iki "!" hissəsi: app onları kompüterdəki ilə əvəz edir. "*" = satışlar QR-a sığmadı, app-dakı toxunulmur
+const xferCode = (s = true) => packCode() + "!" + (s ? packSold() : "*") + "!" + packDeps();
+// vidcetə gedən kod: mövqelər + depozitlər (satışlar vidcetə lazım deyil)
+const widgetCode = () => packCode() + (deps.length ? "!!" + packDeps() : "");
+const isoOf = d => /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
+function unpackCode(text) {
+  const m0 = String(text).match(/(?:^|[#\s])t=(\S+)/); if (!m0) return null;
+  const parts = m0[1].split("!"), [main, sp = "", dp = ""] = parts, full = parts.length >= 3, m = [0, main], ds = unpackDeps(dp);
+  const ss = sp && sp !== "*" ? sp.split("_").map(r => { const [s, q, b, x, d, bd, k] = r.split("~"); return { sym: decodeURIComponent(s || "").toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), sell: +x, d: isoOf(d), ...(okDate(isoOf(bd)) ? { bd: isoOf(bd) } : {}), ...(k === "c" ? { c: true } : {}) }; })
+    .filter(x => /^[A-Z0-9.^=-]{1,15}$/.test(x.sym) && x.qty > 0 && x.sell > 0 && okDate(x.d)) : [];
+  try { const [c, ...rs] = m[1].split("_"), h = rs.map(r => { const [s, q, b, d, k, br] = r.split("~"), dt = /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
+      return { sym: decodeURIComponent(s).toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), ...(okDate(dt) ? { date: dt } : {}), ...(k === "c" ? { crypto: true } : {}), ...(BR[br] ? { br } : {}) }; })
+      .filter(x => /^[A-Z0-9.^=-]{1,15}$/.test(x.sym) && x.qty > 0 && isFinite(x.qty));
+    // s / dp: null = kodda yoxdur (köhnə və ya qısa kod), siyahı = kompüterdəki tam siyahı (boş da ola bilər)
+    return h.length || ss.length || ds.length || full ? { h, c: Math.max(0, +c || 0), s: full && sp !== "*" ? ss : null, dp: full ? ds : null } : null; } catch (e) { return null; }
+}
+function openXfer(p) {
+  const D = $("xfer"), has = holdings.some(h => +h.qty > 0) || sold.length > 0 || deps.length > 0, full = xferCode(), m0 = has && !p && !APP ? qrMatrix(APP_URL + "#" + full) || qrMatrix(APP_URL + "#" + xferCode(false)) : null, m = m0 || (has && !p && !APP ? qrMatrix(APP_URL + "#" + packCode()) : null), code = full;
+  const list = p ? p.h.map(x => `<li><b>${esc(x.sym)}</b> — ${x.qty} ədəd, alış ${px(x.buy)}</li>`).join("") : "", stay = p ? holdings.filter(h => +h.qty > 0 && !p.h.some(x => x.sym === h.sym)).map(h => h.sym) : [];
+  D.innerHTML = `<form method="dialog"><h2>${p ? "Mövqelər gəldi" : APP ? "Kompüterdən köçür" : "Telefona köçür"}</h2>`
+    + (p ? (IOS_TAB ? `<div class="warnbox"><b>iPhone:</b> ana ekrandakı app-ın yaddaşı ayrıdır. "Kodu kopyala" basın, sonra ana ekrandakı app-da "Kompüterdən köçür" açıb yapışdırın.</div>` : "")
+          + `<ul>${list}</ul>${p.s && p.s.length ? `<p class="small">Satış tarixçəsi: ${p.s.length} qeyd${APP ? "" : " (bu cihazdakılarla birləşdirilir)"}.</p>` : ""}${p.dp && p.dp.length ? `<p class="small">Depozitlər: ${p.dp.map(x => esc(x.bank)).join(", ")}.</p>` : ""}${APP && (p.s || p.dp) ? `<p class="small">Satışlar və depozitlər kompüterdəki ilə eyni olacaq: burada artıq olanlar silinir.</p>` : ""}${stay.length ? `<p class="small">${APP ? `Kompüterdə olmayan <b>${stay.map(esc).join(", ")}</b> bu cihazdan silinəcək.` : `Burada olan ${stay.map(esc).join(", ")} silinmir.`}</p>` : ""}<p class="small">Eyni aktiv varsa, sayı və qiyməti gələn məlumatla əvəz olunur.</p>`
+          + `<div class="toolbar">${IOS_TAB ? `<button type="button" class="primary" data-x="copyp">Kodu kopyala</button>` : ""}<button type="button" class="${IOS_TAB ? "" : "primary"}" data-x="apply">Bu cihaza yaz</button><button>Ləğv et</button></div>`
+      : (m ? `<p>Telefonun kamerasını bu koda tutun və açılan linkə basın.</p><div class="qr">${qrSvg(m)}</div><p class="small">Kodda mövqeləriniz var, başqasına göstərməyin.</p>` : "")
+          + (APP ? `<ol><li>Kompüterdə portfel səhifəsini açın, "Telefona köçür" basın.</li><li>Telefonun kamerası ilə QR kodu oxudun.</li><li>iPhone-da açılan səhifədə "Kodu kopyala" basın, sonra buraya yapışdırın.</li></ol>` : "")
+          + `<label class="small" for="xcode">${APP ? "Köçürmə kodu" : "Telefondan gələn kodu bura yapışdırmaq olar"}</label><textarea id="xcode" rows="3" autocomplete="off" spellcheck="false"></textarea><div class="neg small" id="xerr"></div>`
+          + `<div class="toolbar"><button type="button" class="${APP ? "primary" : ""}" data-x="paste">Köçür</button>${has ? `<button type="button" data-x="copy">Bu cihazın kodunu kopyala</button>` : ""}${has && !APP ? `<a class="btn" href="${APP_URL}#${code}" target="_blank" rel="noopener">App-ı bu kompüterdə aç</a>` : ""}<button>Bağla</button></div>`) + `</form>`;
+  D.onclick = async ev => { const b = ev.target.closest("[data-x]"); if (!b) return; const x = b.dataset.x;
+    if (x === "copy" || x === "copyp") { const t = x === "copy" ? code : p.raw; try { await navigator.clipboard.writeText(t); b.textContent = "Kopyalandı ✓"; } catch (e) { prompt("Kodu kopyalayın:", t); } return; }
+    if (x === "paste") { const q = unpackCode($("xcode").value.trim()); if (!q) { $("xerr").textContent = "Kod tanınmadı. Kodu tam kopyaladığınızı yoxlayın."; return; } p = q; }
+    applyXfer(p); D.close(); };
+  if (!D.open) D.showModal();
+}
+function applyXfer(p) {   // app-da siyahı kompüterdəki ilə eyni olur: orada olmayan aktiv silinir (istifadəçi qərarı, 12.12.2026)
+  // app-da satışlar və depozitlər kompüterdəki ilə eyni olur (istifadəçi qərarı, 13.12.2026); kompüterdə birləşdirilir
+  if (APP) { if (p.s) { sold = p.s.slice(); saveSold(); } if (p.dp) { deps = p.dp.slice(); depOpen.clear(); saveDeps(); } renderDeps(); }
+  else { if (p.s && p.s.length) addSales(p.s); if (p.dp && p.dp.length) mergeDeps(p.dp); }
+  if (!p.h.length) { render(); $("anStatus").innerHTML = `<b>Satışlar və depozitlər köçürüldü.</b>`; return; }
+  const by = new Map(APP ? [] : holdings.map(h => [h.sym, h])); p.h.forEach(x => by.set(x.sym, x)); holdings = [...by.values()]; markEdited(...p.h.map(x => x.sym));
+  if (p.c) { $("cash").value = p.c; localStorage.setItem(LSC, p.c); markEdited("$cash"); }
+  holdings = mergeRecs(holdings); render(); renderAnalysis(); renderStatic();
+  refresh();
+  $("anStatus").innerHTML = `<b>${p.h.length} mövqe köçürüldü.</b>`;
+}
+function xferFromHash() {
+  const m = IS_HTTP && location.hash.match(/^#(t=.+)$/); if (!m) return; history.replaceState(null, "", location.pathname);
+  const p = unpackCode(m[1]); if (p) openXfer({ ...p, raw: m[1] }); else alert("Köçürmə kodu tanınmadı.");
+}
+$("xferBtn").onclick = () => openXfer(); addEventListener("hashchange", xferFromHash);
+
+/* ---------- fayl rejimindən canlı rejimə keçid ---------- */
+function goLive() {
+  const first = localStorage.getItem(LSM) !== "1", e = JSON.parse(localStorage.getItem(LSE) || "[]");
+  localStorage.setItem(LSM, "1"); localStorage.removeItem(LSE);
+  location.href = !first && !e.length ? SERVER : SERVER + "#import=" + encodeURIComponent(JSON.stringify({ h: holdings.filter(x => x.sym), c: $("cash").value, f: first, e }));
+}
+async function watchServer() {   // server açılan kimi səhifə özü canlı rejimə keçir
+  try { await fetch(SERVER, { mode: "no-cors", cache: "no-store" }); goLive(); } catch (e) { setTimeout(watchServer, 3000); }
+}
+
+renderStatic(); renderAnalysis(); renderDeps();
+render();
+if (movedNote) $("anStatus").textContent = movedNote;
+if (window.ANALYSIS && window.ANALYSIS.date >= PLAN.updated) applyAnalysis(window.ANALYSIS);
+if (!IS_HTTP) watchServer();
+xferFromHash(); loadHist();
+if (APP) appStart(); else detectMode().then(async () => { if (mode === "server") await loadAnalysis(); refresh(); });
+</script>
+</body>
+</html>

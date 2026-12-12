@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+analysis*.js*
+orders*.json
+portfel-*.json
