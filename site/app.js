@@ -12,6 +12,26 @@ function setTheme(t) {
 setTheme(document.documentElement.dataset.theme || "light");
 document.getElementById("dark").onchange = e => { const t = e.target.checked ? "dark" : "light"; localStorage.setItem("portfolio.theme.v1", t); setTheme(t); };
 
+/* Ana ekran vidceti ("Portfel vidceti" app-ı, yalnız Android): dəyişiklik bitəndə mövqelər ona telefonun içində ötürülür, internetə çıxmır.
+   Brauzer başqa app-ı yalnız toxunuşdan sonra açmağa icazə verir; alınmasa növbəti toxunuşda göndərilir. */
+const WS = "portfolio.widget.v1", WL = "portfolio.widgetSent.v1";
+const wOn = () => localStorage.getItem(WS) === "1";
+const editing = () => document.activeElement?.matches("#holdings input, #holdings select, dialog *") || document.querySelector("dialog[open]")
+  || (document.getElementById("mwrap").offsetParent && document.querySelector("#holdings tr.open"));
+function openWidget(url) { location.href = url; }
+function syncWidget() {
+  if (!wOn() || editing()) return; const code = packCode(); if (code === localStorage.getItem(WL)) return;
+  if (navigator.userActivation && !navigator.userActivation.isActive) return;
+  localStorage.setItem(WL, code); document.getElementById("wNote").textContent = "";
+  openWidget(`intent://sync?code=${encodeURIComponent(code)}#Intent;scheme=portfelvidcet;package=az.portfel.widget;end`);
+}
+if (/Android/i.test(navigator.userAgent)) {
+  const b = document.getElementById("wSync"); document.getElementById("wBox").hidden = false; b.checked = wOn();
+  b.onchange = () => { localStorage.setItem(WS, b.checked ? "1" : "0"); localStorage.removeItem(WL);
+    document.getElementById("wNote").textContent = b.checked ? "" : "Sinxron söndürüldü, vidcetdə son siyahı qalır."; };
+  let t; for (const e of ["click", "change", "focusout"]) document.addEventListener(e, () => { clearTimeout(t); t = setTimeout(syncWidget, 350); });
+}
+
 async function loadDaily() {
   const st = document.getElementById("anStatus");
   try {
