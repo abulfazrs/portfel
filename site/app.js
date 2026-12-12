@@ -73,18 +73,15 @@ async function scanQr() {
     let codes = []; try { codes = await det.detect(v); errs = 0; } catch (e) { if (++errs > 20 && live) return fail("QR oxuyucu işləmədi. Telefonun öz kamerası ilə oxudub açılan linkə basın."); }
     if (!live) return;
     const p = codes.map(c => c.rawValue).filter(x => x.startsWith(APP_URL + "#t=")).map(unpackCode).find(Boolean);
-    if (p) { stop(); applyXfer(p); scanDone(p); return; }
+    if (p) { stop(); const gone = holdings.filter(h => +h.qty > 0 && !p.h.some(x => x.sym === h.sym)).map(h => h.sym); applyXfer(p); scanDone(p, gone); return; }
     if (codes.length) say("Bu QR kod Portfelin deyil. Kompüterdə \"Telefona köçür\" basanda çıxan kodu göstərin.", true);
     await new Promise(r => setTimeout(r, 150));
   }
 }
-function scanDone(p) {
-  const D = document.getElementById("xfer"), extra = holdings.filter(h => +h.qty > 0 && !p.h.some(x => x.sym === h.sym)).map(h => h.sym), names = extra.map(esc).join(", ");
+function scanDone(p, gone) {
   if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(60);
-  D.innerHTML = `<form method="dialog"><h2>Mövqelər yeniləndi</h2><ul>${p.h.map(x => `<li><b>${esc(x.sym)}</b>: ${x.qty} ədəd, alış ${px(x.buy)}</li>`).join("")}</ul>`
-    + (extra.length ? `<p>Kompüterdə olmayan, yalnız bu cihazda qalan: <b>${names}</b>.</p>` : "")
-    + `<div class="toolbar"><button class="primary">Bağla</button>${extra.length ? `<button id="delExtra">${names} sil</button>` : ""}</div></form>`;
-  if (extra.length) D.querySelector("#delExtra").onclick = () => { holdings = holdings.filter(h => !extra.includes(h.sym)); save(); render(); };
+  document.getElementById("xfer").innerHTML = `<form method="dialog"><h2>Mövqelər yeniləndi</h2><ul>${p.h.map(x => `<li><b>${esc(x.sym)}</b>: ${x.qty} ədəd, alış ${px(x.buy)}</li>`).join("")}</ul>`
+    + (gone.length ? `<p>Kompüterdə olmadığı üçün silindi: <b>${gone.map(esc).join(", ")}</b>.</p>` : "") + `<div class="toolbar"><button class="primary">Bağla</button></div></form>`;
 }
 
 async function loadDaily() {
