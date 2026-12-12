@@ -97,7 +97,21 @@ function planLocal(pub, list, cash) {
     unallocated: r2(cash - sum(recommend.map(x => x.amt))), lastKnown: {}, all: Object.fromEntries(Object.entries(A).map(([s, a]) => [s, { p: a.p, m1: a.m1, m3: a.m3 }])) };
 }
 
-/* "Planı yenilə" və app açılışı */
+/* "Analiz et" və app açılışı. Telefon özü bazar məlumatını yığa bilmir: analiz GitHub-da gedir, app ən son nəticəni götürüb planı mövqelərə görə qurur. */
+const RUN_URL = "https://github.com/abulfazrs/portfel/actions/workflows/update.yml";
+const when = () => { const d = new Date(PUB.generated), z = v => String(v).padStart(2, "0"); return `${z(d.getDate())}.${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+let waiting = 0;
+function watchNew() {   // GitHub-da başladılan analizin nəticəsini 10 dəqiqəyə qədər gözlə
+  const old = PUB && PUB.generated, st = document.getElementById("anStatus"), till = Date.now() + 6e5, me = ++waiting;
+  st.textContent = "Yeni analizin nəticəsi gözlənilir…";
+  const tick = async () => {
+    if (me !== waiting) return;
+    try { const r = await fetch("data.json?ts=" + Date.now(), { cache: "no-store" }), p = await r.json(); if (p.generated !== old) { waiting++; await appAnalyze(true); refresh(); return; } } catch (e) {}
+    if (Date.now() < till) setTimeout(tick, 15000); else st.textContent = "Yeni nəticə hələ gəlməyib. Bir az sonra Analiz et basın.";
+  };
+  setTimeout(tick, 15000);
+}
+document.addEventListener("click", e => { if (e.target.closest("#runNew")) watchNew(); });
 async function appAnalyze(say) {
   const st = document.getElementById("anStatus");
   try {
@@ -107,7 +121,7 @@ async function appAnalyze(say) {
   const cash = Math.max(0, parseFloat(document.getElementById("cash").value) || 0); localStorage.setItem(LSC, cash);
   const a = planLocal(PUB, holdings, cash); applyAnalysis(a);
   const age = Math.floor((Date.now() - Date.parse(PUB.generated)) / 864e5);
-  st.innerHTML = age >= 3 ? `<b class="neg">Analiz ${age} gündür yenilənməyib.</b>` : say ? "Plan mövqelərinizə görə yeniləndi." : "";
+  st.innerHTML = age >= 3 ? `<b class="neg">Analiz ${age} gündür yenilənməyib.</b>` : say ? `<b>Hazırdır.</b> ${Object.keys(PUB.assets).length} aktivin ${when()} analizi ilə plan mövqelərinizə görə quruldu. <a id="runNew" href="${RUN_URL}" target="_blank" rel="noopener">Bazarı indi yenidən analiz et</a>` : "";
 }
 async function appStart() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
