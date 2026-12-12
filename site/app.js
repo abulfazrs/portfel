@@ -41,6 +41,52 @@ async function autoRefresh() {
   busy = true; try { await refresh(true); } finally { busy = false; }
 }
 
+/* "Kompüterdən köçür": kamera açılır, kompüterdəki QR oxunan kimi mövqelər yenilənir. Görüntü cihazdan çıxmır, heç yerdə saxlanılmır.
+   QR-ı brauzerin öz oxuyucusu oxuyur (Android: Chrome, Samsung Internet). O və ya kamera yoxdursa, əl ilə köçürmə qalır. */
+let camStop = () => {};
+async function scanQr() {
+  camStop(); const D = document.getElementById("xfer"); let stream = null, live = true;
+  D.onclick = null;
+  D.innerHTML = `<form method="dialog"><h2>Kompüterdən köçür</h2><p>Kompüterdə "Telefona köçür" basın və kameranı oradakı QR koda tutun.</p>
+    <video id="cam" playsinline muted autoplay style="display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#000;border-radius:8px"></video>
+    <p class="small" id="camMsg" role="status">Kamera açılır…</p><div class="toolbar"><button type="button" id="camHand">Kodu əl ilə köçür</button><button>Bağla</button></div></form>`;
+  const v = D.querySelector("#cam"), say = (s, bad) => { const m = D.querySelector("#camMsg"); m.textContent = s; m.classList.toggle("neg", !!bad); };
+  const stop = () => { live = false; if (stream) stream.getTracks().forEach(x => x.stop()); stream = null; document.removeEventListener("visibilitychange", hide); D.removeEventListener("close", closed); };
+  const closed = () => { if (!D.open) stop(); };   // gecikmiş köhnə "close" yeni açılmış kameranı söndürməsin
+  const hide = () => { if (stream && document.visibilityState === "hidden") D.close(); };   // app arxa fona keçəndə kamera açıq qalmasın
+  const fail = s => { stop(); v.style.display = "none"; say(s, true); };
+  D.querySelector("#camHand").onclick = () => { stop(); openXfer(); };
+  camStop = stop; D.addEventListener("close", closed); document.addEventListener("visibilitychange", hide);
+  if (!D.open) D.showModal();
+  let det = null; try { if ((await BarcodeDetector.getSupportedFormats()).includes("qr_code")) det = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) { /* oxuyucu yoxdur */ }
+  if (!live) return;
+  if (!det || !navigator.mediaDevices) return fail("Bu brauzer QR kodu app-ın içində oxuya bilmir. Telefonun öz kamerası ilə oxudub açılan linkə basın.");
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (!live) { s.getTracks().forEach(x => x.stop()); return; }
+    stream = s; v.srcObject = s; await v.play();
+  } catch (e) {
+    if (live) fail(e.name === "NotAllowedError" ? "Kameraya icazə verilməyib. Brauzerin sayt ayarlarında bu sayt üçün kameranı açın və yenidən cəhd edin." : "Kamera açılmadı. Başqa app kameranı işlədirsə, onu bağlayıb yenidən cəhd edin."); return;
+  }
+  say("QR kod axtarılır…"); let errs = 0;
+  while (live) {
+    let codes = []; try { codes = await det.detect(v); errs = 0; } catch (e) { if (++errs > 20 && live) return fail("QR oxuyucu işləmədi. Telefonun öz kamerası ilə oxudub açılan linkə basın."); }
+    if (!live) return;
+    const p = codes.map(c => c.rawValue).filter(x => x.startsWith(APP_URL + "#t=")).map(unpackCode).find(Boolean);
+    if (p) { stop(); applyXfer(p); scanDone(p); return; }
+    if (codes.length) say("Bu QR kod Portfelin deyil. Kompüterdə \"Telefona köçür\" basanda çıxan kodu göstərin.", true);
+    await new Promise(r => setTimeout(r, 150));
+  }
+}
+function scanDone(p) {
+  const D = document.getElementById("xfer"), extra = holdings.filter(h => +h.qty > 0 && !p.h.some(x => x.sym === h.sym)).map(h => h.sym), names = extra.map(esc).join(", ");
+  if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(60);
+  D.innerHTML = `<form method="dialog"><h2>Mövqelər yeniləndi</h2><ul>${p.h.map(x => `<li><b>${esc(x.sym)}</b>: ${x.qty} ədəd, alış ${px(x.buy)}</li>`).join("")}</ul>`
+    + (extra.length ? `<p>Kompüterdə olmayan, yalnız bu cihazda qalan: <b>${names}</b>.</p>` : "")
+    + `<div class="toolbar"><button class="primary">Bağla</button>${extra.length ? `<button id="delExtra">${names} sil</button>` : ""}</div></form>`;
+  if (extra.length) D.querySelector("#delExtra").onclick = () => { holdings = holdings.filter(h => !extra.includes(h.sym)); save(); render(); };
+}
+
 async function loadDaily() {
   const st = document.getElementById("anStatus");
   try {
@@ -54,6 +100,7 @@ async function loadDaily() {
 async function appStart() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  document.getElementById("xferBtn").onclick = scanQr;
   mode = "direct"; await loadDaily(); await refresh(); setInterval(autoRefresh, 15000);
   document.addEventListener("visibilitychange", async () => {   // app yenidən açılanda: 30 dəqiqədən köhnədirsə təzələ
     if (document.visibilityState === "visible" && Date.now() - pricesAt > 18e5) { await loadDaily(); refresh(); } });
