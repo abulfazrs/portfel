@@ -29,6 +29,12 @@ CRYPTO = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "AVAX", "DOT", "LINK
 YAHOO_ALIAS = {"UNI-USD": "UNI7083-USD", "TON-USD": "TON11419-USD", "SUI-USD": "SUI20947-USD", "APT-USD": "APT21794-USD",
                "PEPE-USD": "PEPE24478-USD", "ARB-USD": "ARB11841-USD", "POL-USD": "POL28321-USD"}
 EXTRA_STOCKS = ["BG", "LPLA", "MPC", "AA", "LVS", "TSM", "ASML", "MU", "NVDA", "AVGO"]
+
+def base_stocks():
+    """Yoxlanan səhmlər: S&P 500 (sp500.json, update_sp500.py yeniləyir) + əvvəlki siyahı (ips.json) + əlavələr."""
+    rd = lambda f: json.load(open(os.path.join(HERE, f), encoding="utf-8"))
+    return set(rd("sp500.json")["symbols"]) | {r["sym"] for r in rd("ips.json")} | set(EXTRA_STOCKS)
+
 N_PLAN = 5   # istifadəçi qaydası (12.12.2026): plan = ən yaxşı 5 namizəd (səhm + kripto birgə), artıq yox
 
 STATUS = {"state": "idle", "done": 0, "total": 0, "msg": "", "error": None}
@@ -152,7 +158,7 @@ def run(holdings, cash):
     ai_set = set(lim["themes"]["ai_chips"])
     held = [h for h in holdings if h.get("sym") and float(h.get("qty") or 0) > 0]
     held_syms = {h["sym"].upper() for h in held} | {h["sym"].upper() for h in holdings if h.get("sym") and h.get("own")}
-    stocks = sorted({r["sym"] for r in json.load(open(os.path.join(HERE, "ips.json")))} | set(EXTRA_STOCKS)
+    stocks = sorted(base_stocks()
                     | {h["sym"].upper() for h in holdings if h.get("sym") and not h.get("crypto") and h["sym"].upper() not in set(CRYPTO)})
     cryptos = sorted(set(CRYPTO) | {h["sym"].upper() for h in holdings if h.get("crypto") and h["sym"].upper() not in set(CRYPTO)})
     res, mkt = collect(stocks, cryptos)

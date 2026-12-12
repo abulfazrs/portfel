@@ -10,6 +10,7 @@ const SEC = { "Technology": "Texnologiya", "Financial Services": "Maliyyə", "In
 const rnd = v => v < 0.1 ? +v.toPrecision(4) : +v.toFixed(v < 2 ? 4 : v < 1000 ? 2 : 0);
 const r2 = v => Math.round(v * 100) / 100;
 
+const unpack = p => { for (const a of Object.values(p.assets)) if (a.q) { a.r = a.q.map(x => x / 1e4); delete a.q; } return p; };   // q: gündəlik gəlir, 0.01% vahidi
 function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 /* Portfel Monte Carlo: eyni günlərin 5 günlük blokları bütün aktivlərə birlikdə tətbiq olunur (korrelyasiya saxlanır). */
@@ -116,7 +117,7 @@ async function appAnalyze(say) {
   const st = document.getElementById("anStatus");
   try {
     const r = await fetch("data.json", { cache: "no-cache" }); if (!r.ok) throw 0;
-    PUB = await r.json(); pubAt = Date.now();
+    PUB = unpack(await r.json()); pubAt = Date.now();
   } catch (e) { if (!PUB) { st.innerHTML = `<span class="neg">Analiz yüklənmədi. İnterneti yoxlayın.</span>`; return; } }
   const cash = Math.max(0, parseFloat(document.getElementById("cash").value) || 0); localStorage.setItem(LSC, cash);
   const a = planLocal(PUB, holdings, cash); applyAnalysis(a);
