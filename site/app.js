@@ -20,7 +20,7 @@ const editing = window.appEditing = () => !!(document.activeElement?.matches("#h
   || (document.getElementById("mwrap").offsetParent && document.querySelector("#holdings tr.open")));
 function openWidget(url) { location.href = url; }
 function syncWidget() {
-  if (noWidget || editing()) return; const code = packCode(); if (code === localStorage.getItem(WL) && !force) return;
+  if (noWidget || editing()) return; const code = widgetCode(); if (code === localStorage.getItem(WL) && !force) return;
   if (/^t=[\d.]+$/.test(code) && !localStorage.getItem(WL)) return;   // bu cihazda hələ mövqe olmayıb: vidcetin siyahısı boşaldılmasın
   if (navigator.userActivation && !navigator.userActivation.isActive) return;
   localStorage.setItem(WL, code); force = false;
