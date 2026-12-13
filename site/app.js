@@ -2,12 +2,14 @@
    data.json: səhmlərin gündəlik qiyməti (brauzer Yahoo-ya birbaşa qoşula bilmir). Kripto qiyməti canlıdır, buradakı qiymət yalnız ehtiyatdır. */
 window.PORTFEL_APP = true;
 let pricesAt = 0;
+const NATIVE = window.PortfelNative || null;   // Android "Portfel" tətbiqinin içində açılıb (vidcet də orada)
 
 function setTheme(t) {
   if (t === "dark") document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
   document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#000000" : "#ffffff";
   document.querySelector("meta[name=color-scheme]").content = t === "dark" ? "dark" : "light only";
   document.getElementById("dark").checked = t === "dark";
+  if (NATIVE) try { NATIVE.theme(t === "dark"); } catch (e) {}
 }
 setTheme(document.documentElement.dataset.theme || "light");
 document.getElementById("dark").onchange = e => { const t = e.target.checked ? "dark" : "light"; localStorage.setItem("portfolio.theme.v1", t); setTheme(t); };
@@ -22,11 +24,20 @@ function openWidget(url) { location.href = url; }
 function syncWidget() {
   if (noWidget || editing()) return; const code = widgetCode(); if (code === localStorage.getItem(WL) && !force) return;
   if (/^t=[\d.]+$/.test(code) && !localStorage.getItem(WL)) return;   // bu cihazda hələ mövqe olmayıb: vidcetin siyahısı boşaldılmasın
+  if (NATIVE) { localStorage.setItem(WL, code); force = false; try { NATIVE.sync(code); } catch (e) {} return; }   // eyni tətbiq: birbaşa, toxunuş lazım deyil
   if (navigator.userActivation && !navigator.userActivation.isActive) return;
   localStorage.setItem(WL, code); force = false;
   const back = encodeURIComponent(location.origin + location.pathname + "#novidget");
   openWidget(`intent://sync?code=${encodeURIComponent(code)}#Intent;scheme=portfelvidcet;package=az.portfel.widget;S.browser_fallback_url=${back};end`);
 }
+/* Telefonun brauzerində kompüterdəki QR linki açılıbsa: "Portfel" tətbiqində açmaq düyməsi (mövqelər tətbiqin öz yaddaşına yazılır). */
+if (!NATIVE && /Android/i.test(navigator.userAgent) && /^#t=/.test(location.hash)) {
+  const code = location.hash.slice(1), a = document.createElement("a");
+  a.href = `intent://open?code=${encodeURIComponent(code)}#Intent;scheme=portfelvidcet;package=az.portfel.widget;end`;
+  a.className = "btn primary"; a.textContent = "Portfel tətbiqində aç"; a.style.cssText = "display:block;text-align:center;margin:0 0 12px;padding:14px;font-size:17px;font-weight:600;background:#2f5bd3;color:#fff;border-radius:10px;text-decoration:none";
+  document.querySelector("main").prepend(a);
+}
+if (NATIVE) setInterval(syncWidget, 5000);   // tətbiqin içində toxunuş gözlənilmir: dəyişiklik az sonra vidcetə keçir
 if (/Android/i.test(navigator.userAgent)) {
   const gone = () => { if (location.hash !== "#novidget") return; noWidget = true; localStorage.removeItem(WL); history.replaceState(null, "", location.pathname); };
   gone(); addEventListener("hashchange", gone);
