@@ -484,9 +484,9 @@ function render() {
 
   const part = (k, v) => { const c = rows.reduce((a, r) => a + (r.type === k && r.value != null ? r.cost : 0), 0), g = v - c; return [`<span class="${cls(g)}">${usd(g)}</span>`, c ? pct(g / c * 100) : "—"]; };
   const real = () => { const x = soldTot(() => true); return ["Reallaşmış mənfəət / zərər", `<span class="${cls(x.g)}">${usd(x.g)}</span>`, x.n ? `${x.c ? pct(x.g / x.c * 100) : "—"} · ${x.n} satış · kom. ${usd(x.fee)}` : "hələ satış yoxdur"]; };
-  const allPnl = () => { const c = rows.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0), v = rows.reduce((a, r) => a + (r.value ?? 0), 0), g = v - c,
-      gs = rows.reduce((a, r) => a + (r.type === "stock" && r.value != null ? r.value - r.cost : 0), 0);
-    return ["Mənfəət / zərər", `<span class="${cls(g)}">${usd(g)}</span>`, `${c ? pct(g / c * 100) : "—"} · səhm ${usd(gs)} · kripto ${usd(g - gs)}`]; };
+  const allPnl = () => { const c = rows.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0), v = rows.reduce((a, r) => a + (r.value ?? 0), 0), g = v - c;
+
+    return ["Mənfəət / zərər", `<span class="${cls(g)}">${usd(g)}</span>`, c ? pct(g / c * 100) : ""]; };
   const share = (p, t) => `payı ${fmt(total ? p : 0, 1)}%, hədəf ${t}%`;
   $("kpis").classList.toggle("k4", APP);
   $("kpis").innerHTML = (APP ? [      // app-da 4 kart: səhm, kripto dəyəri, mənfəət / zərər, reallaşmış (istifadəçi qərarı, 14.12.2026)
