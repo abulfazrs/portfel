@@ -768,13 +768,29 @@ function openXfer(p) {
 function applyXfer(p) {   // app-da siyahı kompüterdəki ilə eyni olur: orada olmayan aktiv silinir (istifadəçi qərarı, 12.12.2026)
   // app-da satışlar və depozitlər kompüterdəki ilə eyni olur (istifadəçi qərarı, 13.12.2026); kompüterdə birləşdirilir
   if (APP) { if (p.s) { sold = p.s.slice(); saveSold(); } if (p.dp) { deps = p.dp.slice(); depOpen.clear(); saveDeps(); } renderDeps(); }
-  else { if (p.s && p.s.length) addSales(p.s); if (p.dp && p.dp.length) mergeDeps(p.dp); }
+  let newS = [];
+  if (!APP) { const was = new Set(sold.map(saleKey)); newS = (p.s || []).filter(s => !was.has(saleKey(s))); if (p.s && p.s.length) addSales(p.s); if (p.dp && p.dp.length) mergeDeps(p.dp); }
   if (!p.h.length) { render(); $("anStatus").innerHTML = `<b>Satışlar və depozitlər köçürüldü.</b>`; return; }
   const by = new Map(APP ? [] : holdings.map(h => [h.sym, h])); p.h.forEach(x => by.set(x.sym, x)); holdings = [...by.values()]; markEdited(...p.h.map(x => x.sym));
+  // o biri cihazda satılıb, köçürmədə gəlməyib: burada da say azalsın (yoxsa satılmış aktiv portfel dəyərində qalır)
+  for (const s of newS) { if (p.h.some(x => x.sym === s.sym)) continue; const h = holdings.find(x => sameLot(x, s)); if (h) h.qty = Math.max(0, +h.qty - s.qty); }
+  holdings = holdings.filter(h => !(h.sym && !(+h.qty > 0) && sold.some(s => s.sym === h.sym) && !PLAN.recommend.some(x => x.sym === h.sym)));
   if (p.c) { $("cash").value = p.c; localStorage.setItem(LSC, p.c); markEdited("$cash"); }
   holdings = mergeRecs(holdings); render(); renderAnalysis(); renderStatic();
   refresh();
   $("anStatus").innerHTML = `<b>${p.h.length} mövqe köçürüldü.</b>`;
+}
+/* Satılmış mövqe hələ "Mövqelərim"dədirsə (məs. satış o biri cihazdan köçürmə ilə gəlib): soruşulur, təsdiqlənsə mövqedən çıxarılır. */
+const sameLot = (h, s) => h.sym === s.sym && +h.qty > 0 && Math.abs(+h.buy - s.buy) <= 1e-9 * Math.max(1, s.buy) && (h.date || "") === (s.bd || "");
+const LSKEEP = "portfolio.soldKeep.v1";
+function reconcileSold() {
+  const keep = new Set(JSON.parse(localStorage.getItem(LSKEEP) || "[]"));
+  const hit = holdings.map(h => [h, sold.find(s => sameLot(h, s) && +h.qty <= s.qty + 1e-9 && !keep.has(saleKey(s)))]).filter(x => x[1]);
+  if (!hit.length) return;
+  const txt = hit.map(([h, s]) => `${h.sym}: ${+h.qty} ədəd (satış ${d2(s.d)}, ${px(s.sell)})`).join("\n");
+  if (confirm(`Bu aktivlər satılmış kimi qeyd olunub, amma hələ "Mövqelərim"dədir və portfel dəyərinə düşür:\n\n${txt}\n\nMövqedən çıxarılsın?`)) {
+    const gone = new Set(hit.map(x => x[0])); holdings = holdings.filter(h => !gone.has(h)); if (!APP) markEdited(...hit.map(x => x[0].sym)); save(); render();
+  } else { hit.forEach(x => keep.add(saleKey(x[1]))); localStorage.setItem(LSKEEP, JSON.stringify([...keep])); }
 }
 function xferFromHash() {
   const m = IS_HTTP && location.hash.match(/^#(t=.+)$/); if (!m) return; history.replaceState(null, "", location.pathname);
@@ -797,7 +813,7 @@ render();
 if (movedNote) $("anStatus").textContent = movedNote;
 if (window.ANALYSIS && window.ANALYSIS.date >= PLAN.updated) applyAnalysis(window.ANALYSIS);
 if (!IS_HTTP) watchServer();
-xferFromHash(); loadHist();
+xferFromHash(); loadHist(); setTimeout(reconcileSold, 1500);
 if (APP) appStart(); else detectMode().then(async () => { if (mode === "server") await loadAnalysis(); refresh(); });
 </script>
 </body>
