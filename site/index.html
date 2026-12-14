@@ -489,7 +489,7 @@ function render() {
     ["Səhm, mənfəət / zərər", ...part("stock", S.stock)],
     ["Kripto, mənfəət / zərər", ...part("crypto", S.crypto)]
   ] : [
-    ["Portfel dəyəri", usd(total), `xərc ${usd(cost)}`],
+    ["Portfel dəyəri", usd(total), `mövqelərin cəmi · xərc ${usd(cost)}`],
     ["Mənfəət / zərər", `<span class="${cls(pnl)}">${usd(pnl)}</span>`, ""],
     ["Kripto / Səhm", `${fmt(cPct, 1)}% / ${fmt(100 - cPct, 1)}%`, `hədəf ${PLAN.targetCrypto} / ${100 - PLAN.targetCrypto} <span class="xs">(${drift >= 0 ? "+" : "−"}${fmt(Math.abs(drift), 1)} f.b.)</span>`],
     ["AI çip payı", `${fmt(aiPct, 1)}%`, `limit ${PLAN.limits.maxTheme}%`],
@@ -555,14 +555,16 @@ function renderSold() {
   const S = sum(s => !s.c), C = sum(s => s.c), A = sum(() => true);
   const kp = (t, x) => `<div><div class="label">${t}</div><div class="value ${cls(x.g)}">${usd(x.g)}</div><div class="note">${x.c ? pct(x.g / x.c * 100) : "—"} · ${x.n} satış</div></div>`;
   $("sold").innerHTML = `<div class="sold-k">${kp("Cəmi, reallaşmış", A)}${kp("Səhm", S)}${kp("Kripto", C)}</div><div class="sold-w"><table><thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th>Satış qiy.</th><th class="l">Alış tarixi</th><th class="l">Satış tarixi</th><th>Gün</th><th>Xərc</th><th>Satış məbləği</th><th>Mənfəət / zərər</th><th>%</th><th></th></tr></thead><tbody>`
-    + sold.map((s, i) => { const c = s.qty * s.buy, v = s.qty * s.sell; return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td>${px(s.buy)}</td><td>${APP ? px(s.sell) : `<input class="num" type="number" inputmode="decimal" step="any" min="0" data-sellpx="${i}" value="${+s.sell}" aria-label="${esc(s.sym)} satış qiyməti" title="Satış qiymətini düzəldin" style="width:110px">`}</td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
-    + `</tbody></table></div><div class="small" style="margin-top:8px">Mövqenin sayı azalanda və ya aktiv portfeldən çıxanda satış qiyməti soruşulur və burada saxlanılır. Komissiya və vergi daxil deyil.</div>`;
+    + sold.map((s, i) => { const c = s.qty * s.buy, v = s.qty * s.sell; return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td>${px(s.buy)}</td><td><button type="button" class="lnk" data-sellpx="${i}" title="Satış qiymətini düzəlt" aria-label="${esc(s.sym)} satış qiymətini düzəlt">${px(s.sell)} ✎</button></td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
+    + `</tbody></table></div><div class="small" style="margin-top:8px">Mövqenin sayı azalanda və ya aktiv portfeldən çıxanda satış qiyməti soruşulur və burada saxlanılır. Satış qiymətini düzəltmək üçün onun yanındakı ✎ işarəsinə basın. Komissiya və vergi daxil deyil.</div>`;
 }
 $("sold").addEventListener("click", e => { const b = e.target.closest("[data-unsell]"); if (!b) return; const s = sold[+b.dataset.unsell];
   if (s && confirm(`${s.sym} satış qeydi silinsin? (${+s.qty} ədəd, ${d2(s.d)})`)) { sold.splice(+b.dataset.unsell, 1); saveSold(); renderSold(); } });
 const d2 = v => v ? v.split("-").reverse().join(".") : "—";
-$("sold").addEventListener("change", e => { const i = e.target.dataset.sellpx; if (i == null) return; const s = sold[+i], v = parseFloat(e.target.value);
-  if (!s || !(v > 0)) { e.target.value = s ? +s.sell : ""; return; } s.sell = v; saveSold(); renderSold(); });
+$("sold").addEventListener("click", e => { const b = e.target.closest("[data-sellpx]"); if (!b) return; const s = sold[+b.dataset.sellpx]; if (!s) return;
+  const a = prompt(`${s.sym}: düzgün satış qiyməti (${+s.qty} ədəd, ${d2(s.d)})`, +s.sell); if (a == null) return;
+  const v = parseFloat(String(a).replace(",", ".")); if (!(v > 0)) { alert("Qiymət müsbət rəqəm olmalıdır."); return; }
+  s.sell = v; saveSold(); renderSold(); });
 
 
 /* ---------- səhmlər brokerlər üzrə ---------- */
