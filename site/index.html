@@ -181,6 +181,10 @@
     <div id="sold"></div>
   </section>
 
+  <section class="card" id="invCard">
+    <h2>İlkin investisiya: səhm və kripto</h2>
+    <div id="inv"></div>
+  </section>
 
 
   <dialog id="xfer"></dialog>
@@ -525,7 +529,7 @@ function render() {
     + idx.filter(i => rows[i].type === "stock").map(i => line(rows[i], i)).join("") + sub("Səhmlər", "stock")
     + idx.filter(i => rows[i].type === "crypto").map(i => line(rows[i], i)).join("") + sub("Kripto", "crypto")
     + `<tr class="total"><td class="l c-name" colspan="${cs}">PORTFEL</td><td data-l="Xərc">${usd(cost)}</td><td data-l="Dəyər">${usd(total)}</td><td class="${cls(pnl)}" data-l="Mənfəət / zərər">${usd(pnl)}</td><td class="fc" data-l="1 ay sonra">${fcSum(rows)}</td><td class="fc" data-l="3 ay sonra">${fcSum(rows, "m3")}</td><td class="l c-none">100%</td>${APP ? gap : ""}<td class="c-none"></td><td class="c-none"></td></tr></tbody>`;
-  renderMobile(); renderSold(); renderBrokers(); if (!APP) { renderRebal(); renderRisk(); renderInv(); }
+  renderMobile(); renderSold(); renderBrokers(); renderInv(); if (!APP) { renderRebal(); renderRisk(); }
 }
 
 /* ---------- satılmış aktivlər: say azalanda və ya aktiv çıxanda satış qeydə alınır (bu cihazda, köçürmə ilə o biri cihaza da) ---------- */
@@ -575,6 +579,47 @@ $("sold").addEventListener("click", e => { const b = e.target.closest("[data-sel
   const v = parseFloat(String(a).replace(",", ".")); if (!(v > 0)) { alert("Qiymət müsbət rəqəm olmalıdır."); return; }
   s[f] = v; saveSold(); renderSold(); });
 
+/* ---------- ilkin investisiya (app-da da göstərilir, 14.12.2026; app-a kompüterdən köçürmə kodu ilə gəlir, orada yalnız baxış): manatla yatırılan pul, AMB-nin həmin günkü rəsmi USD məzənnəsi ilə dollar ekvivalenti ---------- */
+const LSINV = "portfolio.invest.v1", INV_K = { stock: "Səhm", crypto: "Kripto" };
+let inv = (() => { try { const v = JSON.parse(localStorage.getItem(LSINV)); return Array.isArray(v) ? v : []; } catch (e) { return []; } })(), invNew = false;
+const saveInv = () => { inv.sort((a, b) => a.d.localeCompare(b.d)); localStorage.setItem(LSINV, JSON.stringify(inv)); };
+const azn = v => (v < 0 ? "−" : "") + fmt(Math.abs(v), 2) + " ₼";
+async function cbarRate(d) {   // AMB: 1 USD neçə manatdır (həftə sonu/bayram: əvvəlki iş gününün məzənnəsi); Portfel.bat lazımdır
+  const r = await fetch("/api/cbar?d=" + d, { cache: "no-store" }); if (!r.ok) throw new Error(r.status);
+  const j = await r.json(); if (!(j.usd > 0)) throw new Error("məzənnə yoxdur"); return j;
+}
+function renderInv() {
+  if (!$("inv")) return;
+  const { rows } = compute(), now = k => rows.filter(r => r.type === k && status(r) === "mövcud").reduce((a, r) => a + (r.value || 0), 0);
+  const tot = k => { const e = inv.filter(x => !k || x.k === k); return { azn: e.reduce((a, x) => a + x.azn, 0), usd: e.reduce((a, x) => a + x.azn / x.rate, 0), n: e.length }; };
+  const card = (label, k) => { const s = tot(k), v = k ? now(k) : now("stock") + now("crypto"), g = v - s.usd;
+    return `<div><div class="label">${label}</div><div class="value">${azn(s.azn)}</div><div class="note">${usd(s.usd)} (AMB məzənnəsi ilə)</div>`
+      + `<div class="note">indi ${usd(v)} · <span class="${cls(g)}">${usd(g)}${s.usd ? ` (${pct(g / s.usd * 100)})` : ""}</span></div></div>`; };
+  const d = v => v.split("-").reverse().join(".");
+  $("inv").innerHTML = (inv.length ? `<div class="sold-k">${card("Səhm", "stock")}${card("Kripto", "crypto")}${card("Cəmi", null)}</div>`
+      + `<div class="sold-w"><table><thead><tr><th class="l">Növ</th><th class="l">Tarix</th><th>Məbləğ, ₼</th><th>AMB, 1 USD</th><th>USD ekvivalenti</th><th></th></tr></thead><tbody>`
+      + inv.map((x, i) => `<tr><td class="l"><b>${INV_K[x.k]}</b></td><td class="l">${d(x.d)}</td><td>${azn(x.azn)}</td><td title="${x.est ? "AMB-dən alınmadı, 1.70 götürülüb" : "AMB rəsmi məzənnəsi, " + esc(x.rd || x.d)}">${fmt(x.rate, 4)}${x.est ? " *" : ""}</td><td><b>${usd(x.azn / x.rate)}</b></td>`
+        + `<td>${APP ? "" : `<button type="button" class="lnk" data-idel="${i}">sil</button>`}</td></tr>`).join("") + `</tbody></table></div>`
+      : `<span class="range" style="margin:0">${APP ? "Hələ ilkin investisiya yoxdur. Kompüterdə yazıb \"Telefona köçür\" ilə gətirin." : "Hələ ilkin investisiya yazılmayıb."}</span>`)
+    + (APP ? "" : invNew ? `<div class="dep-f"><label class="small">Növ<select id="iK"><option value="stock">Səhm</option><option value="crypto">Kripto</option></select></label>`
+      + `<label class="small">Tarix<input class="date" id="iD" type="date" max="${todayIso()}" value="${todayIso()}"></label><label class="small">Məbləğ, ₼<input class="num" id="iA" type="number" inputmode="decimal" step="any" min="0"></label>`
+      + `<button type="button" class="primary" data-isave>Yadda saxla</button><button type="button" data-icancel>Ləğv et</button><div class="small" id="iErr" style="flex-basis:100%"></div></div>`
+      : `<div class="toolbar" style="margin-top:10px"><button type="button" data-inew>+ İnvestisiya əlavə et</button></div>`)
+    + `<div class="small" style="margin-top:8px">Dollar ekvivalenti hər yatırımın tarixindəki AMB rəsmi məzənnəsi ilə hesablanır (həftə sonu və bayramda əvvəlki iş günününkü). "İndi": həmin növ mövqelərin cari dəyəri; fərq dollarla. * AMB-dən alınmadısa 1.70 götürülür.</div>`;
+}
+$("inv")?.addEventListener("click", async e => {
+  const g = k => e.target.closest(`[${k}]`)?.getAttribute(k);
+  if (g("data-inew") != null) { invNew = true; renderInv(); $("iA").focus(); return; }
+  if (g("data-icancel") != null) { invNew = false; renderInv(); return; }
+  const di = g("data-idel"); if (di != null) { const x = inv[+di]; if (x && confirm(`${INV_K[x.k]}, ${x.d.split("-").reverse().join(".")}, ${azn(x.azn)} silinsin?`)) { inv.splice(+di, 1); saveInv(); renderInv(); } return; }
+  if (g("data-isave") != null) {
+    const k = $("iK").value, d = $("iD").value, a = parseFloat($("iA").value), err = $("iErr");
+    if (!(a > 0)) { err.className = "neg small"; err.textContent = "Məbləği yazın."; return; } if (!okDate(d) || d > todayIso()) { err.className = "neg small"; err.textContent = "Tarix düzgün deyil."; return; }
+    err.className = "small"; err.textContent = "AMB məzənnəsi alınır…"; let x = { k, d, azn: a, rate: 1.7, est: true };
+    try { const j = await cbarRate(d); x = { k, d, azn: a, rate: j.usd, rd: j.date }; } catch (e2) { /* Portfel.bat köhnə versiyadırsa və ya internet yoxdursa */ }
+    inv.push(x); saveInv(); invNew = false; renderInv();
+  }
+});
 
 
 
@@ -745,27 +790,31 @@ const packCode = () => "t=" + [Math.max(0, +$("cash").value || 0), ...holdings.f
 // satışlar kodun "!" işarəsindən sonrakı hissəsindədir (vidcetə gedən kodda yoxdur)
 const packSold = () => sold.map(s => [encodeURIComponent(s.sym), +s.qty, +s.buy || 0, +s.sell, (s.d || "").replace(/-/g, ""), (s.bd || "").replace(/-/g, ""), s.c ? "c" : ""].join("~")).join("_");
 // həmişə iki "!" hissəsi: app onları kompüterdəki ilə əvəz edir. "*" = satışlar QR-a sığmadı, app-dakı toxunulmur
-const xferCode = (s = true) => packCode() + "!" + (s ? packSold() : "*") + "!" + packDeps();
+// 4-cü hissə: ilkin investisiyalar (növ~tarix~manat~AMB məzənnəsi~təxmini); köhnə app 4-cü hissəni sadəcə nəzərə almır
+const packInv = () => inv.map(x => [x.k === "crypto" ? "c" : "s", x.d.replace(/-/g, ""), +x.azn, +x.rate, x.est ? "e" : ""].join("~")).join("_");
+const unpackInv = s => !s ? [] : s.split("_").map(r => { const [k, d, a, rt, e] = r.split("~"); return { k: k === "c" ? "crypto" : "stock", d: isoOf(d), azn: +a, rate: +rt, ...(e === "e" ? { est: true } : {}) }; })
+  .filter(x => okDate(x.d) && x.azn > 0 && x.rate > 0);
+const xferCode = (s = true) => packCode() + "!" + (s ? packSold() : "*") + "!" + packDeps() + "!" + packInv();
 // vidcetə gedən kod: mövqelər + depozitlər (satışlar vidcetə lazım deyil)
 const widgetCode = () => packCode() + (deps.length ? "!!" + packDeps() : "");
 const isoOf = d => /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
 function unpackCode(text) {
   const m0 = String(text).match(/(?:^|[#\s])t=(\S+)/); if (!m0) return null;
-  const parts = m0[1].split("!"), [main, sp = "", dp = ""] = parts, full = parts.length >= 3, m = [0, main], ds = unpackDeps(dp);
+  const parts = m0[1].split("!"), [main, sp = "", dp = "", ip] = parts, iv = ip == null ? null : unpackInv(ip), full = parts.length >= 3, m = [0, main], ds = unpackDeps(dp);
   const ss = sp && sp !== "*" ? sp.split("_").map(r => { const [s, q, b, x, d, bd, k] = r.split("~"); return { sym: decodeURIComponent(s || "").toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), sell: +x, d: isoOf(d), ...(okDate(isoOf(bd)) ? { bd: isoOf(bd) } : {}), ...(k === "c" ? { c: true } : {}) }; })
     .filter(x => /^[A-Z0-9.^=-]{1,15}$/.test(x.sym) && x.qty > 0 && x.sell > 0 && okDate(x.d)) : [];
   try { const [c, ...rs] = m[1].split("_"), h = rs.map(r => { const [s, q, b, d, k, br] = r.split("~"), dt = /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
       return { sym: decodeURIComponent(s).toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), ...(okDate(dt) ? { date: dt } : {}), ...(k === "c" ? { crypto: true } : {}), ...(BR[br] ? { br } : {}) }; })
       .filter(x => /^[A-Z0-9.^=-]{1,15}$/.test(x.sym) && x.qty > 0 && isFinite(x.qty));
     // s / dp: null = kodda yoxdur (köhnə və ya qısa kod), siyahı = kompüterdəki tam siyahı (boş da ola bilər)
-    return h.length || ss.length || ds.length || full ? { h, c: Math.max(0, +c || 0), s: full && sp !== "*" ? ss : null, dp: full ? ds : null } : null; } catch (e) { return null; }
+    return h.length || ss.length || ds.length || full ? { h, c: Math.max(0, +c || 0), s: full && sp !== "*" ? ss : null, dp: full ? ds : null, iv } : null; } catch (e) { return null; }
 }
 function openXfer(p) {
-  const D = $("xfer"), has = holdings.some(h => +h.qty > 0) || sold.length > 0 || deps.length > 0, full = xferCode(), m0 = has && !p && !APP ? qrMatrix(APP_URL + "#" + full) || qrMatrix(APP_URL + "#" + xferCode(false)) : null, m = m0 || (has && !p && !APP ? qrMatrix(APP_URL + "#" + packCode()) : null), code = full;
+  const D = $("xfer"), has = holdings.some(h => +h.qty > 0) || sold.length > 0 || deps.length > 0 || inv.length > 0, full = xferCode(), m0 = has && !p && !APP ? qrMatrix(APP_URL + "#" + full) || qrMatrix(APP_URL + "#" + xferCode(false)) : null, m = m0 || (has && !p && !APP ? qrMatrix(APP_URL + "#" + packCode()) : null), code = full;
   const list = p ? p.h.map(x => `<li><b>${esc(x.sym)}</b> — ${x.qty} ədəd, alış ${px(x.buy)}</li>`).join("") : "", stay = p ? holdings.filter(h => +h.qty > 0 && !p.h.some(x => x.sym === h.sym)).map(h => h.sym) : [];
   D.innerHTML = `<form method="dialog"><h2>${p ? "Mövqelər gəldi" : APP ? "Kompüterdən köçür" : "Telefona köçür"}</h2>`
     + (p ? (IOS_TAB ? `<div class="warnbox"><b>iPhone:</b> ana ekrandakı app-ın yaddaşı ayrıdır. "Kodu kopyala" basın, sonra ana ekrandakı app-da "Kompüterdən köçür" açıb yapışdırın.</div>` : "")
-          + `<ul>${list}</ul>${p.s && p.s.length ? `<p class="small">Satış tarixçəsi: ${p.s.length} qeyd${APP ? "" : " (bu cihazdakılarla birləşdirilir)"}.</p>` : ""}${p.dp && p.dp.length ? `<p class="small">Depozitlər: ${p.dp.map(x => esc(x.bank)).join(", ")}.</p>` : ""}${APP && (p.s || p.dp) ? `<p class="small">Satışlar və depozitlər kompüterdəki ilə eyni olacaq: burada artıq olanlar silinir.</p>` : ""}${stay.length ? `<p class="small">${APP ? `Kompüterdə olmayan <b>${stay.map(esc).join(", ")}</b> bu cihazdan silinəcək.` : `Burada olan ${stay.map(esc).join(", ")} silinmir.`}</p>` : ""}<p class="small">Eyni aktiv varsa, sayı və qiyməti gələn məlumatla əvəz olunur.</p>`
+          + `<ul>${list}</ul>${p.s && p.s.length ? `<p class="small">Satış tarixçəsi: ${p.s.length} qeyd${APP ? "" : " (bu cihazdakılarla birləşdirilir)"}.</p>` : ""}${p.iv && p.iv.length ? `<p class="small">İlkin investisiya: ${p.iv.length} qeyd.</p>` : ""}${p.dp && p.dp.length ? `<p class="small">Depozitlər: ${p.dp.map(x => esc(x.bank)).join(", ")}.</p>` : ""}${APP && (p.s || p.dp) ? `<p class="small">Satışlar və depozitlər kompüterdəki ilə eyni olacaq: burada artıq olanlar silinir.</p>` : ""}${stay.length ? `<p class="small">${APP ? `Kompüterdə olmayan <b>${stay.map(esc).join(", ")}</b> bu cihazdan silinəcək.` : `Burada olan ${stay.map(esc).join(", ")} silinmir.`}</p>` : ""}<p class="small">Eyni aktiv varsa, sayı və qiyməti gələn məlumatla əvəz olunur.</p>`
           + `<div class="toolbar">${IOS_TAB ? `<button type="button" class="primary" data-x="copyp">Kodu kopyala</button>` : ""}<button type="button" class="${IOS_TAB ? "" : "primary"}" data-x="apply">Bu cihaza yaz</button><button>Ləğv et</button></div>`
       : (m ? `<p>Telefonun kamerasını bu koda tutun və açılan linkə basın.</p><div class="qr">${qrSvg(m)}</div><p class="small">Kodda mövqeləriniz var, başqasına göstərməyin.</p>` : "")
           + (APP ? `<ol><li>Kompüterdə portfel səhifəsini açın, "Telefona köçür" basın.</li><li>Telefonun kamerası ilə QR kodu oxudun.</li><li>iPhone-da açılan səhifədə "Kodu kopyala" basın, sonra buraya yapışdırın.</li></ol>` : "")
@@ -779,9 +828,10 @@ function openXfer(p) {
 }
 function applyXfer(p) {   // app-da siyahı kompüterdəki ilə eyni olur: orada olmayan aktiv silinir (istifadəçi qərarı, 12.12.2026)
   // app-da satışlar və depozitlər kompüterdəki ilə eyni olur (istifadəçi qərarı, 13.12.2026); kompüterdə birləşdirilir
-  if (APP) { if (p.s) { sold = p.s.slice(); saveSold(); } if (p.dp) { deps = p.dp.slice(); depOpen.clear(); saveDeps(); } renderDeps(); }
+  if (APP) { if (p.s) { sold = p.s.slice(); saveSold(); } if (p.dp) { deps = p.dp.slice(); depOpen.clear(); saveDeps(); } if (p.iv) { inv = p.iv.slice(); saveInv(); } renderDeps(); }
   let newS = [];
-  if (!APP) { const was = new Set(sold.map(saleKey)); newS = (p.s || []).filter(s => !was.has(saleKey(s))); if (p.s && p.s.length) addSales(p.s); if (p.dp && p.dp.length) mergeDeps(p.dp); }
+  if (!APP) { const was = new Set(sold.map(saleKey)); newS = (p.s || []).filter(s => !was.has(saleKey(s))); if (p.s && p.s.length) addSales(p.s); if (p.dp && p.dp.length) mergeDeps(p.dp);
+    if (p.iv) for (const x of p.iv) if (!inv.some(z => z.k === x.k && z.d === x.d && z.azn === x.azn)) { inv.push(x); saveInv(); } }
   if (!p.h.length) { render(); $("anStatus").innerHTML = `<b>Satışlar və depozitlər köçürüldü.</b>`; return; }
   const by = new Map(APP ? [] : holdings.map(h => [h.sym, h])); p.h.forEach(x => by.set(x.sym, x)); holdings = [...by.values()]; markEdited(...p.h.map(x => x.sym));
   // o biri cihazda satılıb, köçürmədə gəlməyib: burada da say azalsın (yoxsa satılmış aktiv portfel dəyərində qalır)
