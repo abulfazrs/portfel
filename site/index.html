@@ -130,7 +130,7 @@
     #holdings tr.group, #holdings tr.total, #scen tr.group { background: var(--chip-bg); } #holdings .c-name, #scen .group td { grid-column: 1 / -1; font-size: 15px; }
     #scen tr.group { padding: 8px 12px; } #scen tr.det-row { display: block; } .det { position: static; width: 100%; } button.lnk { min-height: 0; padding: 8px 0; }
   }
-  main > section:not(#posCard):not(#soldCard):not(#brCard):not(#depCard), [data-det], #analyze, #cashBox, header .chk, #export, label:has(#import), .fc { display: none !important; } .m-close button { width: 100% !important; margin: 0 !important; }
+    main > section:not(#posCard):not(#soldCard):not(#brCard):not(#depCard), [data-det], #analyze, #cashBox, header .chk, #export, label:has(#import), .fc { display: none !important; } .m-close button { width: 100% !important; margin: 0 !important; }
 </style>
 </head>
 <body>
@@ -152,7 +152,7 @@
     <h2>Mövqelərim</h2>
     <div class="toolbar tb"><div class="tb-a">
       <button class="primary" id="analyze" title="Bütün aktivlərin 1 və 3 aylıq gözləntilərini və plandakı 5 aktivi yeniləyir">Analiz et</button>
-      <label class="small" id="cashBox">Yeni pul $ <input class="num" id="cash" type="number" min="0" step="any" style="width:80px"></label>
+      <label class="small" id="cashBox" hidden>Yeni pul $ <input class="num" id="cash" type="number" min="0" step="any" style="width:80px"></label>
       <span class="small" id="anStatus"></span>
       </div><div class="tb-b">
       <button id="add">+ Aktiv əlavə et</button>
@@ -190,7 +190,7 @@
 </main>
 
 <script>try { localStorage.length; } catch (e) { document.getElementById("status").innerHTML = '<b class="neg">Bu önbaxış pəncərəsində səhifə işləmir.</b>'; }</script>
-<script src="app.js?v=dce8bae343"></script>
+<script src="app.js?v=8bd39834e2"></script>
 <script>
 const PLAN = { updated: "2026-01-01", targetCrypto: 30, limits: { maxPosition: 25, maxTheme: 40, aiChips: ["NVDA", "AVGO", "TSM", "ASML", "MU", "SMH"] }, start: [], recommend: [], lastKnown: {}, expect: [], tickets: [] };
 /* ========================================================================================= */
@@ -476,7 +476,6 @@ function renderMobile() {
   w.scrollLeft = left;
 }
 function render() {
-  const qk = document.activeElement?.dataset?.qa, qv = qk ? document.activeElement.value : "";   // tez əlavə xanasına yazılan itməsin
   const S = compute(), { rows, total, cost } = S;
   const pnl = total - cost, cPct = total ? S.crypto / total * 100 : 0, aiPct = total ? S.ai / total * 100 : 0;
   const maxPos = rows.reduce((m, r) => r.w > m.w ? r : m, { w: 0, sym: "—" });
@@ -523,11 +522,9 @@ function render() {
   const idx = rows.map((r, i) => i);
   $("holdings").innerHTML = `<thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th class="l">Alış tarixi</th><th title="Alış tarixindən bu günə qədər keçən gün sayı">Gün</th>${APP ? "" : KH}<th>Bazar qiy.</th>
     <th>Xərc</th><th>Dəyər</th><th>Mənfəət / zərər</th><th class="fc" title="Cari qiymətə görə gözlənilən dəyişmə (median). Üzərinə gəlin: qiymət və aralıq">1 ay sonra</th><th class="fc" title="Cari qiymətə görə gözlənilən dəyişmə (median). Üzərinə gəlin: qiymət və aralıq">3 ay sonra</th><th class="l">Çəki</th>${APP ? KH : ""}<th class="l">Status</th><th class="l" title="Səhmin alındığı yer">Broker</th></tr></thead><tbody>`
-    + idx.filter(i => rows[i].type === "stock").map(i => line(rows[i], i)).join("") + (APP ? "" : quickRow("stock")) + sub("Səhmlər", "stock")
-    + idx.filter(i => rows[i].type === "crypto").map(i => line(rows[i], i)).join("") + (APP ? "" : quickRow("crypto")) + sub("Kripto", "crypto")
+    + idx.filter(i => rows[i].type === "stock").map(i => line(rows[i], i)).join("") + sub("Səhmlər", "stock")
+    + idx.filter(i => rows[i].type === "crypto").map(i => line(rows[i], i)).join("") + sub("Kripto", "crypto")
     + `<tr class="total"><td class="l c-name" colspan="${cs}">PORTFEL</td><td data-l="Xərc">${usd(cost)}</td><td data-l="Dəyər">${usd(total)}</td><td class="${cls(pnl)}" data-l="Mənfəət / zərər">${usd(pnl)}</td><td class="fc" data-l="1 ay sonra">${fcSum(rows)}</td><td class="fc" data-l="3 ay sonra">${fcSum(rows, "m3")}</td><td class="l c-none">100%</td>${APP ? gap : ""}<td class="c-none"></td><td class="c-none"></td></tr></tbody>`;
-  if (!APP) { const n = $("holdings").tHead?.rows[0]?.cells.length || 1; document.querySelectorAll("#holdings tr.qa td").forEach(td => td.colSpan = n);
-    if (qk) { const el = document.querySelector(`[data-qa="${qk}"]`); if (el) { el.value = qv; el.focus(); } } }
   renderMobile(); renderSold(); renderBrokers(); if (!APP) { renderRebal(); renderRisk(); renderInv(); }
 }
 
@@ -577,6 +574,7 @@ $("sold").addEventListener("click", e => { const b = e.target.closest("[data-sel
   const a = prompt(`${s.sym}: düzgün ${f === "buy" ? "alış" : "satış"} qiyməti (${+s.qty} ədəd, ${f === "buy" ? "alış " + d2(s.bd) : "satış " + d2(s.d)})`, +s[f]); if (a == null) return;
   const v = parseFloat(String(a).replace(",", ".")); if (!(v > 0)) { alert("Qiymət müsbət rəqəm olmalıdır."); return; }
   s[f] = v; saveSold(); renderSold(); });
+
 
 
 
@@ -691,7 +689,8 @@ $("refresh").onclick = refresh;
 $("auto").onchange = e => { clearInterval(timer); if (e.target.checked) timer = setInterval(refresh, 60000); };
 
 /* ---------- "Analiz et" ---------- */
-$("cash").value = localStorage.getItem(LSC) ?? (APP ? 0 : 500);
+// istifadəçi qərarı (14.12.2026): "Yeni pul" ləğv olunub — analiz məbləğsiz, yalnız növbəti alınacaq aktivlərin sırasını verir; məbləği istifadəçi özü təyin edir
+$("cash").value = 0; localStorage.setItem(LSC, 0);
 $("cash").onchange = e => { localStorage.setItem(LSC, e.target.value); markEdited("$cash"); };
 const corr = v => v == null ? "—" : (v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
 const pf = v => (v >= 0 ? "+" : "−") + fmt(Math.abs(v * 100), 1) + "%";

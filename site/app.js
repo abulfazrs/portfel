@@ -110,6 +110,11 @@ async function appStart() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   document.getElementById("xferBtn").onclick = scanQr;
   mode = "direct"; await loadDaily(); await refresh(); setInterval(autoRefresh, 15000);
-  document.addEventListener("visibilitychange", async () => {   // app yenidən açılanda: 30 dəqiqədən köhnədirsə təzələ
-    if (document.visibilityState === "visible" && Date.now() - pricesAt > 18e5) { await loadDaily(); refresh(); } });
+  // səhifənin yeni versiyası dərc olunubsa (app arxa fonda açıq qalsa da) yenidən yüklə: ETag / Last-Modified müqayisəsi
+  const ver = async () => { try { const r = await fetch("index.html", { method: "HEAD", cache: "no-store" }); return r.ok ? (r.headers.get("ETag") || r.headers.get("Last-Modified") || "") : ""; } catch (e) { return ""; } };
+  const v0 = await ver();
+  document.addEventListener("visibilitychange", async () => {   // app yenidən açılanda: yeni versiya varsa yüklə; 30 dəqiqədən köhnə qiymətləri təzələ
+    if (document.visibilityState !== "visible") return;
+    const v = await ver(); if (v0 && v && v !== v0) { location.reload(); return; }
+    if (Date.now() - pricesAt > 18e5) { await loadDaily(); refresh(); } });
 }
