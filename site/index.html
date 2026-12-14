@@ -182,6 +182,7 @@
   </section>
 
 
+
   <dialog id="xfer"></dialog>
   <dialog id="detDlg"></dialog>
   <dialog id="saleDlg"></dialog>
@@ -371,6 +372,13 @@ async function fetchGecko(list) {
   list.forEach((h, i) => { const q = j[ids[i]]; if (q && q.usd != null)
     prices[h.sym] = { price: q.usd, prev: q.usd_24h_change != null ? q.usd / (1 + q.usd_24h_change / 100) : null, src: "CoinGecko", t }; });
 }
+/* Android "Portfel" tətbiqinin içində: səhmlərin canlı qiyməti tətbiqin özündən (brauzer Yahoo-ya qoşula bilmir). Yalnız simvollar ötürülür. */
+const NQ = {}; window.__nq = (id, j) => NQ[id] && NQ[id](j);
+function nativeQuotes(list) {
+  const N = window.PortfelNative; if (!N || !N.quotes || !list.length) return Promise.resolve(null);
+  return new Promise(done => { const id = Math.random().toString(36).slice(2, 10), t = setTimeout(() => { delete NQ[id]; done(null); }, 12000);
+    NQ[id] = j => { clearTimeout(t); delete NQ[id]; done(j); }; N.quotes(id, list.map(h => h.sym + (isCrypto(h) ? ":c" : "")).join(",")); });
+}
 async function refresh(quiet) {   // quiet === true: app-ın avtomatik yeniləməsi
   if (quiet !== true) $("status").textContent = "Qiymətlər yenilənir…";
   const list = holdings.filter(h => h.sym);
@@ -380,13 +388,15 @@ async function refresh(quiet) {   // quiet === true: app-ın avtomatik yeniləm�
     else {
       const c = list.filter(isCrypto);
       if (c.length) { const bad = await fetchCrypto(c); if (bad.length) errs.push(`kripto (${bad.map(esc).join(", ")})`); }
+      const st = list.filter(h => !isCrypto(h)), j = APP ? await nativeQuotes(st) : null, tq = Date.now();
+      if (j) st.forEach(h => { if (j[h.sym] > 0) prices[h.sym] = { price: j[h.sym], src: "Yahoo", t: tq }; });
       if (!APP && c.length < list.length) errs.push("canlı səhm qiymətləri (Portfel.bat işləmir)");
     }
   } catch (e) { errs.push("bağlantı"); }
   localStorage.setItem(LSP, JSON.stringify(prices));
   try { if (!APP) await fetchForecasts(list); } catch (e) { errs.push("proqnoz"); }
   const D = new Date(), now = D.toLocaleString("az-AZ"), cs = [...new Set(list.filter(isCrypto).map(h => prices[h.sym]?.src).filter(Boolean))].join(", ") || "Binance";
-  $("status").innerHTML = (APP ? `Yeniləndi ${String(D.getHours()).padStart(2, "0")}:${String(D.getMinutes()).padStart(2, "0")} · kripto: ${cs} · səhm: ${allLabel || "—"} qiyməti` : `Son yeniləmə: ${now} · Mənbə: ${mode === "server" ? "yerli server → Yahoo Finance" : `${cs} (kripto), son analiz (səhm)`}`)
+  $("status").innerHTML = (APP ? `Yeniləndi ${String(D.getHours()).padStart(2, "0")}:${String(D.getMinutes()).padStart(2, "0")} · kripto: ${cs} · səhm: ${list.some(h => !isCrypto(h) && prices[h.sym]?.src === "Yahoo" && Date.now() - prices[h.sym].t < 12e4) ? "Yahoo, canlı" : (allLabel || "—") + " qiyməti"}` : `Son yeniləmə: ${now} · Mənbə: ${mode === "server" ? "yerli server → Yahoo Finance" : `${cs} (kripto), son analiz (səhm)`}`)
     + (errs.length ? ` · <span class="neg">alınmadı: ${errs.join(", ")} — son məlum qiymət göstərilir</span>` : "");
   if (quiet !== true || !window.appEditing()) render();   // yazılan xana yarımçıq silinməsin
 }
@@ -509,13 +519,13 @@ function render() {
     + idx.filter(i => rows[i].type === "stock").map(i => line(rows[i], i)).join("") + sub("Səhmlər", "stock")
     + idx.filter(i => rows[i].type === "crypto").map(i => line(rows[i], i)).join("") + sub("Kripto", "crypto")
     + `<tr class="total"><td class="l c-name" colspan="${cs}">PORTFEL</td><td data-l="Xərc">${usd(cost)}</td><td data-l="Dəyər">${usd(total)}</td><td class="${cls(pnl)}" data-l="Mənfəət / zərər">${usd(pnl)}</td><td class="fc" data-l="1 ay sonra">${fcSum(rows)}</td><td class="fc" data-l="3 ay sonra">${fcSum(rows, "m3")}</td><td class="l c-none">100%</td>${APP ? gap : ""}<td class="c-none"></td><td class="c-none"></td></tr></tbody>`;
-  renderMobile(); renderSold(); renderBrokers(); if (!APP) { renderRebal(); renderRisk(); }
+  renderMobile(); renderSold(); renderBrokers(); if (!APP) { renderRebal(); renderRisk(); renderInv(); }
 }
 
 /* ---------- satılmış aktivlər: say azalanda və ya aktiv çıxanda satış qeydə alınır (bu cihazda, köçürmə ilə o biri cihaza da) ---------- */
 const LSS = "portfolio.sold.v1";
 let sold = (() => { try { const s = JSON.parse(localStorage.getItem(LSS)); return Array.isArray(s) ? s : []; } catch (e) { return []; } })();
-const saleKey = s => [s.sym, s.qty, s.sell, s.d].join("|");
+const saleKey = s => [s.sym, s.qty, s.d].join("|");   // satış qiyməti sonradan düzəldilə bilər: açara daxil deyil
 function saveSold() { sold.sort((a, b) => (b.d || "").localeCompare(a.d || "")); localStorage.setItem(LSS, JSON.stringify(sold)); }
 function addSales(list) { const k = new Set(sold.map(saleKey)); list.forEach(s => { if (!k.has(saleKey(s))) { sold.push(s); k.add(saleKey(s)); } }); saveSold(); }
 // soruşur: qiyməti və tarixi ilə satış, yoxsa sadəcə səhv düzəlişi. Qaytarır: "sale" | "fix" | null (ləğv)
@@ -545,12 +555,15 @@ function renderSold() {
   const S = sum(s => !s.c), C = sum(s => s.c), A = sum(() => true);
   const kp = (t, x) => `<div><div class="label">${t}</div><div class="value ${cls(x.g)}">${usd(x.g)}</div><div class="note">${x.c ? pct(x.g / x.c * 100) : "—"} · ${x.n} satış</div></div>`;
   $("sold").innerHTML = `<div class="sold-k">${kp("Cəmi, reallaşmış", A)}${kp("Səhm", S)}${kp("Kripto", C)}</div><div class="sold-w"><table><thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th>Satış qiy.</th><th class="l">Alış tarixi</th><th class="l">Satış tarixi</th><th>Gün</th><th>Xərc</th><th>Satış məbləği</th><th>Mənfəət / zərər</th><th>%</th><th></th></tr></thead><tbody>`
-    + sold.map((s, i) => { const c = s.qty * s.buy, v = s.qty * s.sell; return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td>${px(s.buy)}</td><td>${px(s.sell)}</td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
+    + sold.map((s, i) => { const c = s.qty * s.buy, v = s.qty * s.sell; return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td>${px(s.buy)}</td><td>${APP ? px(s.sell) : `<input class="num" type="number" inputmode="decimal" step="any" min="0" data-sellpx="${i}" value="${+s.sell}" aria-label="${esc(s.sym)} satış qiyməti" title="Satış qiymətini düzəldin" style="width:110px">`}</td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
     + `</tbody></table></div><div class="small" style="margin-top:8px">Mövqenin sayı azalanda və ya aktiv portfeldən çıxanda satış qiyməti soruşulur və burada saxlanılır. Komissiya və vergi daxil deyil.</div>`;
 }
 $("sold").addEventListener("click", e => { const b = e.target.closest("[data-unsell]"); if (!b) return; const s = sold[+b.dataset.unsell];
   if (s && confirm(`${s.sym} satış qeydi silinsin? (${+s.qty} ədəd, ${d2(s.d)})`)) { sold.splice(+b.dataset.unsell, 1); saveSold(); renderSold(); } });
 const d2 = v => v ? v.split("-").reverse().join(".") : "—";
+$("sold").addEventListener("change", e => { const i = e.target.dataset.sellpx; if (i == null) return; const s = sold[+i], v = parseFloat(e.target.value);
+  if (!s || !(v > 0)) { e.target.value = s ? +s.sell : ""; return; } s.sell = v; saveSold(); renderSold(); });
+
 
 /* ---------- səhmlər brokerlər üzrə ---------- */
 function renderBrokers() {
