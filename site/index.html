@@ -157,8 +157,9 @@
       </div><div class="tb-b">
       <button id="add">+ Aktiv əlavə et</button>
       <button id="xferBtn">Kompüterdən köçür</button>
-      <button id="export">Yadda saxla (JSON)</button>
-      <label class="btn">Yüklə (JSON)<input type="file" id="import" accept=".json,application/json" hidden></label>
+      <!-- JSON ilə saxla / yüklə düymələri istifadəçinin istəyi ilə gizlədilib (14.12.2026); skript onlara bağlı qaldığı üçün elementlər silinmir -->
+      <button id="export" hidden>Yadda saxla (JSON)</button>
+      <label class="btn" hidden style="display:none">Yüklə (JSON)<input type="file" id="import" accept=".json,application/json" hidden></label>
     </div></div>
     <div id="mwrap"><div class="small" id="mhint"></div><div id="mscroll"><table id="mtable"></table></div></div>
     <div class="tbl-wrap"><table id="holdings"></table></div>
@@ -406,12 +407,14 @@ async function refresh(quiet) {   // quiet === true: app-ın avtomatik yeniləm�
 }
 
 /* ---------- hesab və göstərmə ---------- */
+const STOCK_FEE = 1;   // səhm mövqeyinin mənfəət/zərərindən çıxılan sabit məbləğ, $ (istifadəçi qərarı, 18.12.2026)
 function compute() {
   const rows = holdings.map(h => {
     const p = priceOf(h); const price = p ? p.price : null;
     const value = price != null ? h.qty * price : null, cost = h.qty * h.buy;
-    const pnl = value != null ? value - cost : null;
-    return { ...h, type: isCrypto(h) ? "crypto" : "stock", price, src: p ? p.src : "—", value, cost,
+    const fee = !isCrypto(h) && +h.qty > 0 && value != null ? STOCK_FEE : 0;   // səhm: hər mövqedən sabit $1 komissiya çıxılır
+    const pnl = value != null ? value - cost - fee : null;
+    return { ...h, type: isCrypto(h) ? "crypto" : "stock", price, src: p ? p.src : "—", value, cost, fee,
              pnl: cost ? pnl : null, pnlPct: pnl != null && cost ? pnl / cost * 100 : null };
   });
   // mənfəət/zərər yalnız qiyməti məlum olan mövqelər üzrə: qiyməti gəlməyən aktivin maya dəyəri cəmə düşmür
@@ -419,7 +422,8 @@ function compute() {
   const crypto = rows.filter(r => r.type === "crypto").reduce((a, r) => a + (r.value || 0), 0);
   const ai = rows.filter(r => PLAN.limits.aiChips.includes(r.sym)).reduce((a, r) => a + (r.value || 0), 0);
   rows.forEach(r => r.w = total ? (r.value || 0) / total * 100 : 0);
-  return { rows, total, cost, crypto, stock: total - crypto, ai };
+  const fee = rows.reduce((a, r) => a + (r.fee || 0), 0);
+  return { rows, total, cost, fee, crypto, stock: total - crypto, ai };
 }
 
 /* korrelyasiya: hist.js-dəki 1 illik günlük gəlirlər, mövqelərin indiki dəyəri çəki kimi; hesablama cihazın özündə gedir.
@@ -463,7 +467,7 @@ const openPos = new Set();   // telefonda açıq (redaktə olunan) sətirlər
 const openOnly = y => { openPos.clear(); openPos.add(y); };
 /* telefon cədvəli: kompüterdəki bütün sütunlar, yana sürüşür, aktivin adı sabit qalır; redaktə sətrə basanda aşağıda açılır */
 function renderMobile() {
-  const { rows, total, cost } = compute(), pnl = total - cost, d = v => v ? v.split("-").reverse().join(".") : "—";
+  const { rows, total, cost, fee } = compute(), pnl = total - cost - fee, d = v => v ? v.split("-").reverse().join(".") : "—";
   const own = rows.some(r => status(r) === "mövcud");
   $("mhint").innerHTML = own ? `Qalan sütunlar üçün cədvəli yana sürüşdürün. Dəyişmək üçün aktivə basın.`
     : `<div class="warnbox">Bu cihazda hələ mövqe yoxdur. ${APP ? `Aşağıda "Kompüterdən köçür" və ya "+ Aktiv əlavə et" basın.` : `"+ Aktiv əlavə et" basın.`}</div>`;
@@ -480,8 +484,8 @@ function renderMobile() {
   w.scrollLeft = left;
 }
 function render() {
-  const S = compute(), { rows, total, cost } = S;
-  const pnl = total - cost, cPct = total ? S.crypto / total * 100 : 0, aiPct = total ? S.ai / total * 100 : 0;
+  const S = compute(), { rows, total, cost, fee } = S;
+  const pnl = total - cost - fee, cPct = total ? S.crypto / total * 100 : 0, aiPct = total ? S.ai / total * 100 : 0;
   const maxPos = rows.reduce((m, r) => r.w > m.w ? r : m, { w: 0, sym: "—" });
   const drift = cPct - PLAN.targetCrypto;
 
