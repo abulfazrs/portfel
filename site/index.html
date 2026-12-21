@@ -99,7 +99,9 @@
   #holdings td.c-br, #holdings th:last-child { padding-left: 3px; padding-right: 3px; } #holdings select.br { width: 70px; padding-left: 4px; padding-right: 2px; } @media (max-width: 700px) { #holdings select.br { width: 100%; } }
   .dep-f { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-top: 10px; } .dep-f label { display: flex; flex-direction: column; gap: 4px; } .dep-f .num { width: 130px; } .dep-new { padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
   .dep-adds { max-width: 460px; } .dep-det { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); } .bar { height: 5px; background: var(--line); border-radius: 3px; margin-top: 4px; min-width: 90px; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
-  .sale-f { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0; } .sale-f label { display: flex; flex-direction: column; gap: 4px; } #saleDlg { max-width: 460px; }
+  .sale-f { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0; } .sale-f label { display: flex; flex-direction: column; gap: 4px; } #saleDlg, #lotDlg { max-width: 460px; }
+  .lot-add { margin-left: 6px; padding: 1px 7px; font-size: 12px; } tr.lot-row > td { padding: 0 0 6px 28px !important; text-align: left; }
+  table.lots { width: auto; font-size: 12.5px; } table.lots th, table.lots td { padding: 2px 8px; } table.lots input { width: 96px; } table.lots input.date { width: 132px; } .lot-del { padding: 0 7px; }
   footer { margin-top: 22px; color: var(--muted); font-size: 12px; }
   @media (max-width: 700px) {
     main { width: 100%; min-width: 0; padding: calc(14px + env(safe-area-inset-top)) 12px calc(32px + env(safe-area-inset-bottom)); }
@@ -191,6 +193,7 @@
   <dialog id="xfer"></dialog>
   <dialog id="detDlg"></dialog>
   <dialog id="saleDlg"></dialog>
+  <dialog id="lotDlg"></dialog>
 
 </main>
 
@@ -301,6 +304,15 @@ const ico = h => { if (!h.sym) return ""; const c = isCrypto(h), k = (c ? "" : "
 document.addEventListener("error", e => { const i = e.target; if (!i.dataset || !i.dataset.k) return; noIco.add(i.dataset.k); i.outerHTML = icoLetter(i.dataset.k.replace(/^s\//, "")); }, true);
 const isCrypto = h => h.crypto === true || CRYPTO.has(h.sym);
 
+/* alışlar (lotlar): eyni aktivin ayrı-ayrı vaxtlarda, fərqli qiymətə alışları (yalnız kompüterdə; istifadəçi qərarı, 21.12.2026).
+   say = alışların cəmi, alış qiyməti = çəkili orta, tarix = ilk alış; app və vidcetə bu cəm/orta gedir */
+function syncLots(h) {
+  if (!h.lots || h.lots.length < 2) { if (h.lots && h.lots.length === 1) { const l = h.lots[0]; h.qty = l.q; h.buy = l.b; if (l.d) h.date = l.d; } delete h.lots; return h; }
+  h.lots.sort((a, b) => (a.d || "").localeCompare(b.d || ""));
+  const q = h.lots.reduce((a, l) => a + l.q, 0); h.qty = +q.toPrecision(12); h.buy = q ? +(h.lots.reduce((a, l) => a + l.q * l.b, 0) / q).toPrecision(10) : 0;
+  const d = h.lots.map(l => l.d).filter(okDate)[0]; if (d) h.date = d;
+  return h;
+}
 function load() {
   let h = null;
   try { h = JSON.parse(localStorage.getItem(LS)); } catch (e) {}
@@ -314,6 +326,7 @@ function load() {
     if (x.own && r.sym) r.own = true;
     if (okDate(x.date)) r.date = x.date;
     if (BR[x.br]) r.br = x.br;
+    if (Array.isArray(x.lots)) { r.lots = x.lots.filter(l => +l.q > 0).map(l => ({ q: +l.q, b: +l.b || 0, ...(okDate(l.d) ? { d: l.d } : {}) })); syncLots(r); }
     if (x.note === "plan" && oldDefaults[r.sym] === r.qty) r.qty = 0;
     return r;
   });
@@ -412,7 +425,7 @@ function compute() {
   const rows = holdings.map(h => {
     const p = priceOf(h); const price = p ? p.price : null;
     const value = price != null ? h.qty * price : null, cost = h.qty * h.buy;
-    const fee = !isCrypto(h) && +h.qty > 0 && value != null ? STOCK_FEE : 0;   // səhm: hər mövqedən sabit $1 komissiya çıxılır
+    const fee = !isCrypto(h) && +h.qty > 0 && value != null ? STOCK_FEE * (h.lots ? h.lots.length : 1) : 0;   // səhm: hər alışdan sabit $1 komissiya çıxılır
     const pnl = value != null ? value - cost - fee : null;
     return { ...h, type: isCrypto(h) ? "crypto" : "stock", price, src: p ? p.src : "—", value, cost, fee,
              pnl: cost ? pnl : null, pnlPct: pnl != null && cost ? pnl / cost * 100 : null };
@@ -475,7 +488,7 @@ function renderMobile() {
   const row = (r, i) => { const pl = status(r) === "plan", o = openPos.has(r.sym), x = v => pl ? "—" : v;
     return `<tr data-open="${i}" class="${pl ? "pl" : ""} ${o ? "on" : ""}"><th scope="row"><button type="button" aria-expanded="${o}">${ico(r)}${esc(r.sym || "yeni")}</button></th><td><b>${px(r.price)}</b></td><td>${pl ? `<span class="tag">plan</span>` : `<b>${usd(r.value)}</b>`}</td><td class="${pl ? "" : cls(r.pnl)}">${x(usd(r.pnl))}</td>`
       + `<td class="fc">${fcCell(r)}</td><td class="fc">${fcCell(r, "m3")}</td><td>${x(fmt(r.w, 1) + "%")}</td>${APP ? kc(r) : ""}<td>${x(+r.qty)}</td><td>${px(r.buy)}</td><td>${x(d(r.date))}</td><td>${x(daysHeld(r.date) ?? "—")}</td>${APP ? "" : kc(r)}<td>${x(usd(r.cost))}</td><td class="${pl ? "" : "pos"}">${status(r)}</td><td>${r.type === "stock" && !pl ? (BR[r.br] || "—") : ""}</td></tr>`; };
-  const sum = (label, rs, v, c, k) => `<tr class="${k}"><th scope="row">${label}</th><td></td><td>${usd(v)}</td><td class="${cls(v - c)}">${usd(v - c)}</td><td class="fc">${fcSum(rs)}</td><td class="fc">${fcSum(rs, "m3")}</td><td>${fmt(total ? v / total * 100 : 0, 1)}%</td><td></td><td></td><td></td><td></td><td></td><td>${usd(c)}</td><td></td><td></td></tr>`;
+  const sum = (label, rs, v, c, k) => { const g = v - c - rs.reduce((a, r) => a + (r.fee || 0), 0); return `<tr class="${k}"><th scope="row">${label}</th><td></td><td>${usd(v)}</td><td class="${cls(g)}">${usd(g)}</td><td class="fc">${fcSum(rs)}</td><td class="fc">${fcSum(rs, "m3")}</td><td>${fmt(total ? v / total * 100 : 0, 1)}%</td><td></td><td></td><td></td><td></td><td></td><td>${usd(c)}</td><td></td><td></td></tr>`; };
   const part = (label, k) => { const rs = rows.filter(r => r.type === k), v = rs.reduce((a, r) => a + (r.value || 0), 0), c = rs.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0);
     return sum(label, rs, v, c, "grp") + rows.map((r, i) => r.type === k ? row(r, i) : "").join(""); };
   const w = $("mscroll"), left = w.scrollLeft;
@@ -489,9 +502,9 @@ function render() {
   const maxPos = rows.reduce((m, r) => r.w > m.w ? r : m, { w: 0, sym: "—" });
   const drift = cPct - PLAN.targetCrypto;
 
-  const part = (k, v) => { const c = rows.reduce((a, r) => a + (r.type === k && r.value != null ? r.cost : 0), 0), g = v - c; return [`<span class="${cls(g)}">${usd(g)}</span>`, c ? pct(g / c * 100) : "—"]; };
+  const part = (k, v) => { const c = rows.reduce((a, r) => a + (r.type === k && r.value != null ? r.cost : 0), 0), g = v - c - rows.reduce((a, r) => a + (r.type === k ? r.fee || 0 : 0), 0); return [`<span class="${cls(g)}">${usd(g)}</span>`, c ? pct(g / c * 100) : "—"]; };
   const real = () => { const x = soldTot(() => true); return ["Reallaşmış mənfəət / zərər", `<span class="${cls(x.g)}">${usd(x.g)}</span>`, x.n ? `${x.c ? pct(x.g / x.c * 100) : "—"} · ${x.n} satış · kom. ${usd(x.fee)}` : "hələ satış yoxdur"]; };
-  const allPnl = () => { const c = rows.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0), v = rows.reduce((a, r) => a + (r.value ?? 0), 0), g = v - c;
+  const allPnl = () => { const c = rows.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0), v = rows.reduce((a, r) => a + (r.value ?? 0), 0), g = v - c - S.fee;
 
     return ["Mənfəət / zərər", `<span class="${cls(g)}">${usd(g)}</span>`, c ? pct(g / c * 100) : ""]; };
   const share = (p, t) => `payı ${fmt(total ? p : 0, 1)}%, hədəf ${t}%`;
@@ -514,19 +527,27 @@ function render() {
   const brSel = (r, i) => isCrypto(r) || !r.sym || status(r) === "plan" ? `<span class="range" style="margin:0">—</span>` : `<select class="br" data-i="${i}" data-f="br" aria-label="Broker"><option value="">seçin</option>${Object.entries(BR).map(([k, v]) => `<option value="${k}"${r.br === k ? " selected" : ""}>${v.replace(" İnvest", "").replace(".com", "")}</option>`).join("")}</select>`;
   const kc = r => `<td class="c-corr" data-l="Portfellə korr.">${corr(corrOf(r.sym, r.type, rows))}</td>`, KH = `<th title="${CORR_T}">Portfellə<br>korr.</th>`, gap = `<td class="c-none"></td>`, cs = APP ? 6 : 7;
   const line = (r, i) => `<tr class="pos-row ${status(r) === "plan" ? "is-plan" : ""} ${openPos.has(r.sym) ? "open" : ""}">
-    <td class="l c-sym" data-l="Aktiv">${ico(r)}<input class="sym" aria-label="Aktiv" data-i="${i}" data-f="sym" value="${esc(r.sym)}"></td>
-    <td data-l="Say"><input class="num" type="number" inputmode="decimal" step="any" min="0" aria-label="Say" data-i="${i}" data-f="qty" value="${r.qty}"></td>
-    <td data-l="Alış qiyməti"><input class="num" type="number" inputmode="decimal" step="any" min="0" aria-label="Alış qiyməti" data-i="${i}" data-f="buy" value="${r.buy}"></td>
-    <td class="l own-only" data-l="Alış tarixi">${status(r) === "plan" ? `<span class="range" style="margin:0">—</span>` : `<input class="date" type="date" max="${todayIso()}" data-i="${i}" data-f="date" value="${esc(r.date || "")}" aria-label="Alış tarixi">`}</td>
+    <td class="l c-sym" data-l="Aktiv">${ico(r)}<input class="sym" aria-label="Aktiv" data-i="${i}" data-f="sym" value="${esc(r.sym)}"${r.lots ? " readonly" : ""}>${!APP && r.sym && status(r) === "mövcud" ? `<button type="button" class="lot-add" data-lot-add="${i}" title="Eyni aktivin yeni alışı (başqa tarix, başqa qiymət)">+ alış</button>` : ""}</td>
+    <td data-l="Say"><input class="num" type="number" inputmode="decimal" step="any" min="0" aria-label="Say" data-i="${i}" data-f="qty" value="${r.qty}"${r.lots ? ` readonly title="${r.lots.length} alışın cəmi: dəyişmək üçün aşağıdakı alışlara baxın"` : ""}></td>
+    <td data-l="Alış qiyməti"><input class="num" type="number" inputmode="decimal" step="any" min="0" aria-label="Alış qiyməti" data-i="${i}" data-f="buy" value="${r.buy}"${r.lots ? ` readonly title="${r.lots.length} alışın çəkili orta qiyməti"` : ""}></td>
+    <td class="l own-only" data-l="Alış tarixi">${r.lots ? `<span title="ilk alış">${esc(r.date || "—")}</span>` : status(r) === "plan" ? `<span class="range" style="margin:0">—</span>` : `<input class="date" type="date" max="${todayIso()}" data-i="${i}" data-f="date" value="${esc(r.date || "")}" aria-label="Alış tarixi">`}</td>
     <td class="own-only" data-l="Gün" data-days="${i}">${status(r) === "plan" ? "—" : daysHeld(r.date) ?? "—"}</td>${APP ? "" : kc(r)}
     <td data-l="Bazar qiyməti" title="Mənbə: ${esc(r.src)}">${px(r.price)}</td>
     <td class="own-only" data-l="Xərc">${usd(r.cost)}</td><td class="own-only" data-l="Dəyər">${usd(r.value)}</td>
     <td class="own-only ${cls(r.pnl)}" data-l="Mənfəət / zərər">${usd(r.pnl)}</td>
     <td class="fc" data-l="1 ay sonra">${fcCell(r)}</td><td class="fc" data-l="3 ay sonra">${fcCell(r, "m3")}</td>
     <td class="l own-only" data-l="Çəki">${fmt(r.w, 1)}%</td>${APP ? kc(r) : ""}
-    <td class="l c-st" data-l="Status"><select class="st ${status(r) === "plan" ? "plan" : "own"}" data-i="${i}" data-f="st" aria-label="Status"><option${status(r) === "mövcud" ? " selected" : ""}>mövcud</option><option value="plan"${status(r) === "plan" ? " selected" : ""}>${APP ? "sil" : "plan"}</option></select></td><td class="l own-only c-br" data-l="Broker">${brSel(r, i)}</td><td class="m-close"><button type="button" data-det="${esc(r.sym)}">Təhlilə bax</button><button type="button" class="primary" data-close>Hazır</button></td></tr>`;
-  const sub = (label, t) => { const rs = rows.filter(r => r.type === t); const v = rs.reduce((a, r) => a + (r.value || 0), 0), c = rs.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0);
-    return `<tr class="group"><td class="l c-name" colspan="${cs}">${label}</td><td data-l="Xərc">${usd(c)}</td><td data-l="Dəyər">${usd(v)}</td><td class="${cls(v - c)}" data-l="Mənfəət / zərər">${usd(v - c)}</td><td class="fc" data-l="1 ay sonra">${fcSum(rs)}</td><td class="fc" data-l="3 ay sonra">${fcSum(rs, "m3")}</td><td class="l" data-l="Çəki">${fmt(total ? v / total * 100 : 0, 1)}%</td>${APP ? gap : ""}<td class="c-none"></td><td class="c-none"></td></tr>`; };
+    <td class="l c-st" data-l="Status"><select class="st ${status(r) === "plan" ? "plan" : "own"}" data-i="${i}" data-f="st" aria-label="Status"><option${status(r) === "mövcud" ? " selected" : ""}>mövcud</option><option value="plan"${status(r) === "plan" ? " selected" : ""}>${APP ? "sil" : "plan"}</option></select></td><td class="l own-only c-br" data-l="Broker">${brSel(r, i)}</td><td class="m-close"><button type="button" data-det="${esc(r.sym)}">Təhlilə bax</button><button type="button" class="primary" data-close>Hazır</button></td></tr>` + lotRows(r, i);
+  // alışlar: mövqenin altında hər alış ayrıca (tarix, say, qiymət redaktə olunur); mənfəət/zərər hər alışın öz qiymətinə görə, səhmdə $1 komissiya ilə
+  const lotRows = (r, i) => !r.lots || APP ? "" : `<tr class="lot-row"><td colspan="30"><table class="lots"><thead><tr><th class="l">Alış</th><th class="l">Tarix</th><th>Say</th><th>Alış qiy.</th><th>Xərc</th><th>Dəyər</th><th>Mənfəət / zərər</th><th></th></tr></thead><tbody>`
+    + r.lots.map((l, j) => { const c = l.q * l.b, v = r.price != null ? l.q * r.price : null, g = v != null ? v - c - (r.type === "stock" ? STOCK_FEE : 0) : null, k = `data-lot="${i}:${j}"`;
+      return `<tr><td class="l">${j + 1}</td><td class="l"><input class="date" type="date" max="${todayIso()}" ${k} data-lf="d" value="${esc(l.d || "")}" aria-label="${esc(r.sym)}: ${j + 1}-ci alışın tarixi"></td>`
+        + `<td><input class="num" type="number" inputmode="decimal" step="any" min="0" ${k} data-lf="q" value="${l.q}" aria-label="${esc(r.sym)}: ${j + 1}-ci alışın sayı"></td>`
+        + `<td><input class="num" type="number" inputmode="decimal" step="any" min="0" ${k} data-lf="b" value="${l.b}" aria-label="${esc(r.sym)}: ${j + 1}-ci alışın qiyməti"></td>`
+        + `<td>${usd(c)}</td><td>${usd(v)}</td><td class="${cls(g)}">${usd(g)}</td><td><button type="button" class="lot-del" data-lot-del="${i}:${j}" title="Bu alışı sil (satış və ya səhv)" aria-label="${esc(r.sym)}: ${j + 1}-ci alışı sil">×</button></td></tr>`; }).join("")
+    + `</tbody></table></td></tr>`;
+  const sub = (label, t) => { const rs = rows.filter(r => r.type === t); const v = rs.reduce((a, r) => a + (r.value || 0), 0), c = rs.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0), g = v - c - rs.reduce((a, r) => a + (r.fee || 0), 0);
+    return `<tr class="group"><td class="l c-name" colspan="${cs}">${label}</td><td data-l="Xərc">${usd(c)}</td><td data-l="Dəyər">${usd(v)}</td><td class="${cls(g)}" data-l="Mənfəət / zərər">${usd(g)}</td><td class="fc" data-l="1 ay sonra">${fcSum(rs)}</td><td class="fc" data-l="3 ay sonra">${fcSum(rs, "m3")}</td><td class="l" data-l="Çəki">${fmt(total ? v / total * 100 : 0, 1)}%</td>${APP ? gap : ""}<td class="c-none"></td><td class="c-none"></td></tr>`; };
   const idx = rows.map((r, i) => i);
   $("holdings").innerHTML = `<thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th class="l">Alış tarixi</th><th title="Alış tarixindən bu günə qədər keçən gün sayı">Gün</th>${APP ? "" : KH}<th>Bazar qiy.</th>
     <th>Xərc</th><th>Dəyər</th><th>Mənfəət / zərər</th><th class="fc" title="Cari qiymətə görə gözlənilən dəyişmə (median). Üzərinə gəlin: qiymət və aralıq">1 ay sonra</th><th class="fc" title="Cari qiymətə görə gözlənilən dəyişmə (median). Üzərinə gəlin: qiymət və aralıq">3 ay sonra</th><th class="l">Çəki</th>${APP ? KH : ""}<th class="l">Status</th><th class="l" title="Səhmin alındığı yer">Broker</th></tr></thead><tbody>`
@@ -557,7 +578,7 @@ function askSale(h, q) {
         if (!(px1 > 0)) { $("sErr").textContent = "Satış qiymətini yazın."; return; } if (!okDate(d) || d > todayIso()) { $("sErr").textContent = "Tarix düzgün deyil."; return; }
         addSales([{ sym: h.sym, qty: +q, buy: +h.buy || 0, sell: px1, d, ...(okDate(h.date) ? { bd: h.date } : {}), ...(isCrypto(h) ? { c: true } : {}) }]); res = "sale"; }
       else res = "fix";
-      D.close(); };
+      D.onclose = null; D.close(); done(res); };      // nəticə birbaşa: "close" hadisəsinə bağlı qalmır
     D.onclose = () => { D.onclose = null; done(res); };
     D.showModal();
   });
@@ -700,11 +721,17 @@ function renderStatic() {} function renderAnalysis() {} function openDetail() {}
 $("mtable").addEventListener("click", e => { const b = e.target.closest("tr[data-open]"); if (!b) return; const i = b.dataset.open, y = holdings[i].sym;
   if (openPos.has(y)) openPos.clear(); else openOnly(y); render();
   if (openPos.size) document.querySelector("#holdings tr.open")?.scrollIntoView({ block: "center", behavior: "smooth" }); else document.querySelector(`#mtable tr[data-open="${i}"] button`)?.focus(); });
-$("holdings").addEventListener("click", e => { const q = e.target.closest("[data-det]"); if (q) { openDetail(q.dataset.det); return; } if (!e.target.closest("[data-close]")) return; openPos.clear(); render(); $("mwrap").scrollIntoView({ block: "nearest" }); });
+$("holdings").addEventListener("click", e => { const la = e.target.closest("[data-lot-add]"); if (la) { addLot(+la.dataset.lotAdd); return; }
+  const ld = e.target.closest("[data-lot-del]"); if (ld) { delLot(ld.dataset.lotDel); return; }
+  const q = e.target.closest("[data-det]"); if (q) { openDetail(q.dataset.det); return; } if (!e.target.closest("[data-close]")) return; openPos.clear(); render(); $("mwrap").scrollIntoView({ block: "nearest" }); });
 $("holdings").addEventListener("change", e => {
+  if (e.target.dataset.lot) { lotEdit(e.target); return; }
   const i = e.target.dataset.i, f = e.target.dataset.f; if (i == null) return;
   let v = e.target.value;
-  if (f === "sym") { v = v.trim().toUpperCase().replace(/-USD$/, ""); if (openPos.has(holdings[i].sym)) openOnly(v); delete holdings[i].crypto; }
+  if (f === "sym") { v = v.trim().toUpperCase().replace(/-USD$/, ""); if (openPos.has(holdings[i].sym)) openOnly(v); delete holdings[i].crypto;
+    // artıq əlinizdə olan aktiv yenidən yazıldı: yeni sətir yox, həmin mövqeyə yeni alış
+    const j = APP || !v ? -1 : holdings.findIndex((x, k) => k !== +i && x.sym === v && +x.qty > 0);
+    if (j >= 0 && !(+holdings[i].qty > 0)) { holdings.splice(+i, 1); save(); render(); addLot(j > +i ? j - 1 : j); return; } }
   if (f === "br") { if (BR[v]) holdings[i].br = v; else delete holdings[i].br; markEdited(holdings[i].sym); save(); render(); return; }
   if (f === "date") {   // cədvəl yenidən çəkilmir ki, tarix yazılarkən kursor itməsin
     if (v && (!okDate(v) || v > todayIso())) { document.querySelector(`[data-days="${i}"]`).textContent = "—"; return; }
@@ -721,6 +748,36 @@ $("holdings").addEventListener("change", e => {
   if (f === "sym") refresh();
   if (f === "st") document.querySelector(`input[data-i="${i}"][data-f="qty"]`)?.select();
 });
+// ---- alışlar (lotlar): əlavə, redaktə, silmə. Say azalanda və ya alış silinəndə "satış, yoxsa səhv?" soruşulur (satış həmin alışın qiyməti ilə qeyd olunur)
+const lotOf = h => l => ({ sym: h.sym, ...(h.crypto ? { crypto: true } : {}), qty: +h.qty, buy: l.b, ...(l.d ? { date: l.d } : {}) });
+function finishLot(h) { markEdited(h.sym); save(); render(); renderAnalysis(); renderStatic(); }
+function addLot(i) {
+  const h = holdings[i]; if (!h) return; const p = priceOf(h), D = $("lotDlg");
+  D.innerHTML = `<form method="dialog"><h2>${ico(h)}${esc(h.sym)}: yeni alış</h2><p class="small">İndi: ${+h.qty} ədəd, orta alış qiyməti ${px(h.buy)}${h.lots ? ` (${h.lots.length} alış)` : ""}.</p>`
+    + `<div class="sale-f"><label class="small">Say<input class="num" id="lQ" type="number" inputmode="decimal" step="any" min="0"></label>`
+    + `<label class="small">Alış qiyməti<input class="num" id="lB" type="number" inputmode="decimal" step="any" min="0" value="${p ? +(+p.price).toPrecision(8) : ""}"></label>`
+    + `<label class="small">Alış tarixi<input class="date" id="lD" type="date" max="${todayIso()}" value="${todayIso()}"></label></div><div class="neg small" id="lErr"></div>`
+    + `<div class="toolbar"><button type="button" class="primary" data-l="ok">Əlavə et</button><button value="">Ləğv et</button></div></form>`;
+  D.onclick = e => { if (!e.target.closest('[data-l="ok"]')) return; const q = parseFloat($("lQ").value), b = parseFloat($("lB").value), d = $("lD").value;
+    if (!(q > 0)) { $("lErr").textContent = "Sayı yazın."; return; } if (!(b > 0)) { $("lErr").textContent = "Alış qiymətini yazın."; return; }
+    if (!okDate(d) || d > todayIso()) { $("lErr").textContent = "Tarix düzgün deyil."; return; }
+    if (!h.lots) h.lots = [{ q: +h.qty, b: +h.buy || 0, ...(okDate(h.date) ? { d: h.date } : {}) }];
+    h.lots.push({ q, b, d }); syncLots(h); delete h.own; D.close(); finishLot(h); };
+  D.showModal(); $("lQ").focus();
+}
+async function lotEdit(el) {
+  const [i, j] = el.dataset.lot.split(":").map(Number), h = holdings[i], l = h && h.lots && h.lots[j], f = el.dataset.lf; if (!l) return;
+  if (f === "d") { if (el.value && (!okDate(el.value) || el.value > todayIso())) return; if (el.value) l.d = el.value; else delete l.d; }
+  else { const v = Math.max(0, parseFloat(el.value) || 0);
+    if (f === "q" && v < l.q && !(await askSale(lotOf(h)(l), l.q - v))) { el.value = l.q; return; }
+    if (f === "q" && !(v > 0)) h.lots.splice(j, 1); else l[f] = v; }
+  syncLots(h); finishLot(h);
+}
+async function delLot(k) {
+  const [i, j] = k.split(":").map(Number), h = holdings[i], l = h && h.lots && h.lots[j]; if (!l) return;
+  if (!(await askSale(lotOf(h)(l), l.q))) return;
+  h.lots.splice(j, 1); syncLots(h); finishLot(h);
+}
 // "plan" = əlinizdə yoxdur. Planda yalnız top 5 qalır, ona görə top 5-də olmayan aktiv siyahıdan çıxır.
 async function toPlan(i) {
   const h = holdings[i], top = PLAN.recommend.slice(0, MAX_PLAN).some(r => r.sym === h.sym);
@@ -837,7 +894,8 @@ function applyXfer(p) {   // app-da siyahı kompüterdəki ilə eyni olur: orada
   if (!APP) { const was = new Set(sold.map(saleKey)); newS = (p.s || []).filter(s => !was.has(saleKey(s))); if (p.s && p.s.length) addSales(p.s); if (p.dp && p.dp.length) mergeDeps(p.dp);
     if (p.iv) for (const x of p.iv) if (!inv.some(z => z.k === x.k && z.d === x.d && z.azn === x.azn)) { inv.push(x); saveInv(); } }
   if (!p.h.length) { render(); $("anStatus").innerHTML = `<b>Satışlar və depozitlər köçürüldü.</b>`; return; }
-  const by = new Map(APP ? [] : holdings.map(h => [h.sym, h])); p.h.forEach(x => by.set(x.sym, x)); holdings = [...by.values()]; markEdited(...p.h.map(x => x.sym));
+  const by = new Map(APP ? [] : holdings.map(h => [h.sym, h])); p.h.forEach(x => { const o = by.get(x.sym);   // kompüterdəki alışlar (lotlar) cəm və orta eynidirsə saxlanılır
+    if (o && o.lots && Math.abs(o.qty - x.qty) < 1e-9 && Math.abs(o.buy - x.buy) <= 1e-6 * Math.max(1, o.buy)) { x.lots = o.lots; if (o.date) x.date = o.date; } by.set(x.sym, x); }); holdings = [...by.values()]; markEdited(...p.h.map(x => x.sym));
   // o biri cihazda satılıb, köçürmədə gəlməyib: burada da say azalsın (yoxsa satılmış aktiv portfel dəyərində qalır)
   for (const s of newS) { if (p.h.some(x => x.sym === s.sym)) continue; const h = holdings.find(x => sameLot(x, s)); if (h) h.qty = Math.max(0, +h.qty - s.qty); }
   holdings = holdings.filter(h => !(h.sym && !(+h.qty > 0) && sold.some(s => s.sym === h.sym) && !PLAN.recommend.some(x => x.sym === h.sym)));
