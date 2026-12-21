@@ -326,6 +326,7 @@ function load() {
     if (x.own && r.sym) r.own = true;
     if (okDate(x.date)) r.date = x.date;
     if (BR[x.br]) r.br = x.br;
+    if (APP && x.fx != null && isFinite(+x.fx) && +x.fx >= 0) r.fx = +x.fx;
     if (Array.isArray(x.lots)) { r.lots = x.lots.filter(l => +l.q > 0).map(l => ({ q: +l.q, b: +l.b || 0, ...(okDate(l.d) ? { d: l.d } : {}) })); syncLots(r); }
     if (x.note === "plan" && oldDefaults[r.sym] === r.qty) r.qty = 0;
     return r;
@@ -427,12 +428,14 @@ let FEES = (() => { try { const x = JSON.parse(localStorage.getItem(LSFEE)); ret
 const saveFees = () => localStorage.setItem(LSFEE, JSON.stringify(FEES));
 const feeOf = br => FEES[BR[br] ? br : ""] || FEE_DEF[""];
 const buyFee = (br, q) => { const f = feeOf(br); return f.b + f.c / 100 * q; };
+// mövqenin alış komissiyası. App-da kompüterin hesabladığı məbləğ (köçürmə kodunda) götürülür: alışlar (lotlar) yalnız kompüterdədir
+const holdFee = h => APP && h.fx != null ? h.fx : h.lots ? h.lots.reduce((a, l) => a + buyFee(h.br, l.q), 0) : buyFee(h.br, +h.qty);
 const sellFee = s => s.c ? SALE_FEE : (f => f.s + f.c / 100 * s.qty)(feeOf(s.br ?? (holdings.find(h => h.sym === s.sym) || {}).br));
 function compute() {
   const rows = holdings.map(h => {
     const p = priceOf(h); const price = p ? p.price : null;
     const value = price != null ? h.qty * price : null, cost = h.qty * h.buy;
-    const fee = !isCrypto(h) && +h.qty > 0 && value != null ? (h.lots ? h.lots.reduce((a, l) => a + buyFee(h.br, l.q), 0) : buyFee(h.br, +h.qty)) : 0;   // səhm: hər alışın broker komissiyası çıxılır
+    const fee = !isCrypto(h) && +h.qty > 0 && value != null ? holdFee(h) : 0;   // səhm: hər alışın broker komissiyası çıxılır
     const pnl = value != null ? value - cost - fee : null;
     return { ...h, type: isCrypto(h) ? "crypto" : "stock", price, src: p ? p.src : "—", value, cost, fee,
              pnl: cost ? pnl : null, pnlPct: pnl != null && cost ? pnl / cost * 100 : null };
@@ -763,7 +766,8 @@ $("holdings").addEventListener("change", e => {
   if (f === "st") { if (v === "plan") { toPlan(i); return; } holdings[i].own = true; }
   if (f === "qty" && v === 0 && status(holdings[i]) === "mövcud" && holdings[i].qty > 0) { toPlan(i); return; }
   if (f === "qty" && v < +holdings[i].qty && holdings[i].sym) { const h = holdings[i], inp = e.target;   // say azaldı: satışdır, yoxsa düzəliş?
-    askSale(h, +h.qty - v).then(r => { if (!r) { inp.value = h.qty; return; } markEdited(h.sym); h.qty = v; save(); render(); renderAnalysis(); renderStatic(); }); return; }
+    askSale(h, +h.qty - v).then(r => { if (!r) { inp.value = h.qty; return; } markEdited(h.sym); h.qty = v; if (APP) delete h.fx; save(); render(); renderAnalysis(); renderStatic(); }); return; }
+  if (APP && (f === "qty" || f === "br")) delete holdings[i].fx;   // say və ya broker app-da dəyişdi: komissiya buradakı dərəcələrlə hesablanır
   markEdited(holdings[i].sym); if (f !== "st") holdings[i][f] = v; if (+holdings[i].qty > 0) delete holdings[i].own; if (wasPlan && status(holdings[i]) === "mövcud" && !holdings[i].date) holdings[i].date = todayIso(); markEdited(holdings[i].sym); save(); render(); renderAnalysis(); renderStatic();
   if (f === "sym") refresh();
   if (f === "st") document.querySelector(`input[data-i="${i}"][data-f="qty"]`)?.select();
@@ -897,7 +901,7 @@ const qrSvg = m => { const n = m.length + 8; return `<svg viewBox="0 0 ${n} ${n}
 
 /* ---------- mövqelərin başqa cihaza köçürülməsi: məlumat yalnız linkin # hissəsindədir, o hissə serverə göndərilmir ---------- */
 const APP_URL = "https://abulfazrs.github.io/portfel/", IOS_TAB = APP && /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
-const packCode = () => "t=" + [Math.max(0, +$("cash").value || 0), ...holdings.filter(h => h.sym && +h.qty > 0).map(h => [encodeURIComponent(h.sym), +h.qty, +h.buy || 0, (h.date || "").replace(/-/g, ""), isCrypto(h) ? "c" : "", ...(h.br && !isCrypto(h) ? [h.br] : [])].join("~"))].join("_");
+const packCode = () => "t=" + [Math.max(0, +$("cash").value || 0), ...holdings.filter(h => h.sym && +h.qty > 0).map(h => [encodeURIComponent(h.sym), +h.qty, +h.buy || 0, (h.date || "").replace(/-/g, ""), isCrypto(h) ? "c" : "", ...(isCrypto(h) ? [] : [h.br || "", +holdFee(h).toFixed(4)])].join("~"))].join("_");   // 7-ci sahə: alış komissiyası, $ (app və vidcet mənfəət/zərərdən çıxır)
 // satışlar kodun "!" işarəsindən sonrakı hissəsindədir (vidcetə gedən kodda yoxdur)
 const packSold = () => sold.map(s => [encodeURIComponent(s.sym), +s.qty, +s.buy || 0, +s.sell, (s.d || "").replace(/-/g, ""), (s.bd || "").replace(/-/g, ""), s.c ? "c" : "", s.br || ""].join("~")).join("_");
 // həmişə iki "!" hissəsi: app onları kompüterdəki ilə əvəz edir. "*" = satışlar QR-a sığmadı, app-dakı toxunulmur
@@ -916,8 +920,8 @@ function unpackCode(text) {
   const parts = m0[1].split("!"), [main, sp = "", dp = "", ip, fp] = parts, iv = ip == null ? null : unpackInv(ip), fe = unpackFees(fp), full = parts.length >= 3, m = [0, main], ds = unpackDeps(dp);
   const ss = sp && sp !== "*" ? sp.split("_").map(r => { const [s, q, b, x, d, bd, k, br] = r.split("~"); return { sym: decodeURIComponent(s || "").toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), sell: +x, d: isoOf(d), ...(okDate(isoOf(bd)) ? { bd: isoOf(bd) } : {}), ...(k === "c" ? { c: true } : {}), ...(BR[br] ? { br } : {}) }; })
     .filter(x => /^[A-Z0-9.^=-]{1,15}$/.test(x.sym) && x.qty > 0 && x.sell > 0 && okDate(x.d)) : [];
-  try { const [c, ...rs] = m[1].split("_"), h = rs.map(r => { const [s, q, b, d, k, br] = r.split("~"), dt = /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
-      return { sym: decodeURIComponent(s).toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), ...(okDate(dt) ? { date: dt } : {}), ...(k === "c" ? { crypto: true } : {}), ...(BR[br] ? { br } : {}) }; })
+  try { const [c, ...rs] = m[1].split("_"), h = rs.map(r => { const [s, q, b, d, k, br, fx] = r.split("~"), dt = /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
+      return { sym: decodeURIComponent(s).toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), ...(okDate(dt) ? { date: dt } : {}), ...(k === "c" ? { crypto: true } : {}), ...(BR[br] ? { br } : {}), ...(fx !== undefined && fx !== "" && isFinite(+fx) && +fx >= 0 ? { fx: +fx } : {}) }; })
       .filter(x => /^[A-Z0-9.^=-]{1,15}$/.test(x.sym) && x.qty > 0 && isFinite(x.qty));
     // s / dp: null = kodda yoxdur (köhnə və ya qısa kod), siyahı = kompüterdəki tam siyahı (boş da ola bilər)
     return h.length || ss.length || ds.length || full ? { h, c: Math.max(0, +c || 0), s: full && sp !== "*" ? ss : null, dp: full ? ds : null, iv, fe } : null; } catch (e) { return null; }
