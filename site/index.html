@@ -89,7 +89,7 @@
   dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); width: min(440px, calc(100vw - 24px)); padding: 18px; } dialog::backdrop { background: rgb(0 0 0 / .45); }
   .dlg-h { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0 8px; background: var(--card); } .dlg-h h2 { margin: 0; } .sums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 14px; font-size: 12px; color: var(--muted); } .sums b { display: block; font-size: 17px; }
   dialog textarea { width: 100%; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--ink); } dialog .toolbar { margin: 12px 0 0; } dialog a.btn { text-decoration: none; }
-  .qr svg { display: block; width: min(300px, 100%); margin: 0 auto; border-radius: 8px; } ol { margin: 6px 0 12px; padding-left: 20px; }
+  .qr svg { display: block; width: min(420px, 62vh, 100%); margin: 0 auto; border-radius: 8px; } ol { margin: 6px 0 12px; padding-left: 20px; }
   .cx { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 28px; margin-top: 12px; } .cx b { display: block; margin-bottom: 3px; }
   .seg { display: flex; gap: 6px; margin: 8px 0; } .seg button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
   .liq { max-width: 620px; font-size: 12px; font-variant-numeric: tabular-nums; } .liq > div { display: grid; grid-template-columns: 64px 1fr 52px; gap: 8px; align-items: center; height: 17px; } .liq > div > :first-child, .liq > div > :last-child { text-align: right; color: var(--muted); }
@@ -198,7 +198,7 @@
 </main>
 
 <script>try { localStorage.length; } catch (e) { document.getElementById("status").innerHTML = '<b class="neg">Bu önbaxış pəncərəsində səhifə işləmir.</b>'; }</script>
-<script src="app.js?v=8bd39834e2"></script>
+<script src="app.js?v=b7521b01b3"></script>
 <script>
 const PLAN = { updated: "2026-01-01", targetCrypto: 30, limits: { maxPosition: 25, maxTheme: 40, aiChips: ["NVDA", "AVGO", "TSM", "ASML", "MU", "SMH"] }, start: [], recommend: [], lastKnown: {}, expect: [], tickets: [] };
 /* ========================================================================================= */
@@ -430,7 +430,7 @@ const feeOf = br => BR[br] && (FEES[br] || FEE_DEF[br]) || NO_FEE;
 const buyFee = (br, q) => { const f = feeOf(br); return f.b + f.c / 100 * q; };
 // mövqenin alış komissiyası. App-da kompüterin hesabladığı məbləğ (köçürmə kodunda) götürülür: alışlar (lotlar) yalnız kompüterdədir
 const holdFee = h => APP && h.fx != null ? h.fx : h.lots ? h.lots.reduce((a, l) => a + buyFee(h.br, l.q), 0) : buyFee(h.br, +h.qty);
-const sellFee = s => s.c ? 0 : (f => f.s + f.c / 100 * s.qty)(feeOf(s.br ?? (holdings.find(h => h.sym === s.sym) || {}).br));
+const sellFee = s => s.c ? 0 : (f => f.s + f.c / 100 * s.qty)(feeOf(soldBrOf(s)));
 function compute() {
   const rows = holdings.map(h => {
     const p = priceOf(h); const price = p ? p.price : null;
@@ -596,7 +596,9 @@ function askSale(h, q) {
 const idxOf = () => ""; const idxTip = () => "";
 /* satılmış hissənin alış komissiyası: hər pay üçün sent + tam bağlanan alışların sabit məbləği (s.bn = tam bağlanan alış sayı).
    Hissəvi satışda sabit alış məbləği qalan mövqedə çıxılmağa davam edir, ona görə iki dəfə sayılmır */
-const soldBuyFee = s => { if (s.c) return 0; const f = feeOf(s.br ?? (holdings.find(h => h.sym === s.sym) || {}).br); return f.b * (s.bn ?? 1) + f.c / 100 * s.qty; };
+// satışın brokeri: özündə yazılan, boşdursa həmin aktivin (əlinizdədirsə) brokeri; heç biri yoxdursa "" (komissiya çıxıla bilmir, kartda xəbərdarlıq)
+function soldBrOf(s) { if (BR[s.br]) return s.br; const h = holdings.find(h => h.sym === s.sym && BR[h.br]); return h ? h.br : ""; }
+const soldBuyFee = s => { if (s.c) return 0; const f = feeOf(soldBrOf(s)); return f.b * (s.bn ?? 1) + f.c / 100 * s.qty; };
 const soldFee = s => sellFee(s) + soldBuyFee(s);
 // köhnə qeydlər: bağlanan alış sayı və broker bir dəfə yazılır (aktiv həmin alış tarixi ilə hələ əlinizdədirsə, satış hissəvi olub)
 function stampSold() {
@@ -613,13 +615,16 @@ function renderSold() {
   const d = v => v ? v.split("-").reverse().join(".") : "—", days = s => okDate(s.bd) && okDate(s.d) ? Math.round((Date.parse(s.d) - Date.parse(s.bd)) / 864e5) : "—";
   const sum = soldTot;
   // satışın brokeri: komissiya onun dərəcəsi ilə çıxılır; app-da yalnız göstərilir (kompüterdən gəlir)
-  const soldBr = (s, i) => s.c ? "—" : APP ? BR[s.br] || "—" : `<select class="br" data-soldbr="${i}" aria-label="${esc(s.sym)}: satışın brokeri"><option value="">seçin</option>${Object.entries(BR).map(([k, v]) => `<option value="${k}"${s.br === k ? " selected" : ""}>${v.replace(" İnvest", "").replace(".com", "")}</option>`).join("")}</select>`;
+  const soldBr = (s, i) => s.c ? "—" : APP ? BR[soldBrOf(s)] || "—" : `<select class="br" data-soldbr="${i}"${soldBrOf(s) ? "" : ' style="border-color:var(--warn)"'} aria-label="${esc(s.sym)}: satışın brokeri"><option value="">seçin</option>${Object.entries(BR).map(([k, v]) => `<option value="${k}"${soldBrOf(s) === k ? " selected" : ""}>${v.replace(" İnvest", "").replace(".com", "")}</option>`).join("")}</select>`;
+  const noBr = sold.filter(s => !s.c && !soldBrOf(s));
+  const warn = !noBr.length ? "" : `<div class="warnbox"><b>${noBr.length} satışın brokeri seçilməyib</b> (${[...new Set(noBr.map(s => esc(s.sym)))].join(", ")}): onlardan komissiya çıxılmır. ${APP ? "Kompüterdə brokeri seçib yenidən köçürün." : `Hamısına bir broker yaz: <select class="br" id="soldBrAll" aria-label="Brokeri seçilməyən bütün satışların brokeri"><option value="">seçin</option>${Object.entries(BR).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`}</div>`;
   const S = sum(s => !s.c), C = sum(s => s.c), A = sum(() => true);
   const kp = (t, x) => `<div><div class="label">${t}</div><div class="value ${cls(x.g)}">${usd(x.g)}</div><div class="note">${x.c ? pct(x.g / x.c * 100) : "—"} · ${x.n} satış · komissiya ${usd(x.fee)}</div></div>`;
-  $("sold").innerHTML = `<div class="sold-k">${kp("Cəmi, reallaşmış", A)}${kp("Səhm", S)}${kp("Kripto", C)}</div><div class="sold-w"><table><thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th>Satış qiy.</th><th class="l">Alış tarixi</th><th class="l">Satış tarixi</th><th class="l">Broker</th><th>Gün</th><th>Xərc</th><th>Satış məbləği</th><th title="Komissiya çıxılmaqla">Mənfəət / zərər</th><th>Komissiya</th><th>%</th><th></th></tr></thead><tbody>`
-    + sold.map((s, i) => { const c = s.qty * s.buy, fe = soldFee(s), v = s.qty * s.sell - fe; return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td><button type="button" class="lnk" data-sellpx="${i}" data-f="buy" title="Alış qiymətini düzəlt" aria-label="${esc(s.sym)} alış qiymətini düzəlt">${px(s.buy)} ✎</button></td><td><button type="button" class="lnk" data-sellpx="${i}" data-f="sell" title="Satış qiymətini düzəlt" aria-label="${esc(s.sym)} satış qiymətini düzəlt">${px(s.sell)} ✎</button></td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td class="l">${soldBr(s, i)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v + fe)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td title="Alış ${usd(soldBuyFee(s))} + satış ${usd(sellFee(s))}">${usd(fe)}</td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
+  $("sold").innerHTML = warn + `<div class="sold-k">${kp("Cəmi, reallaşmış", A)}${kp("Səhm", S)}${kp("Kripto", C)}</div><div class="sold-w"><table><thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th>Satış qiy.</th><th class="l">Alış tarixi</th><th class="l">Satış tarixi</th><th class="l">Broker</th><th>Gün</th><th>Xərc</th><th>Satış məbləği</th><th title="Komissiya çıxılmaqla">Mənfəət / zərər</th><th>Komissiya</th><th>%</th><th></th></tr></thead><tbody>`
+    + sold.map((s, i) => { const c = s.qty * s.buy, fe = soldFee(s), v = s.qty * s.sell - fe; return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td><button type="button" class="lnk" data-sellpx="${i}" data-f="buy" title="Alış qiymətini düzəlt" aria-label="${esc(s.sym)} alış qiymətini düzəlt">${px(s.buy)} ✎</button></td><td><button type="button" class="lnk" data-sellpx="${i}" data-f="sell" title="Satış qiymətini düzəlt" aria-label="${esc(s.sym)} satış qiymətini düzəlt">${px(s.sell)} ✎</button></td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td class="l">${soldBr(s, i)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v + fe)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td title="Alış ${usd(soldBuyFee(s))} + satış ${usd(sellFee(s))}">${!s.c && !soldBrOf(s) ? `<span class="small">broker yoxdur</span>` : usd(fe)}</td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
     + `</tbody></table></div><div class="small" style="margin-top:8px">Mövqenin sayı azalanda və ya aktiv portfeldən çıxanda satış qiyməti soruşulur və burada saxlanılır. Alış və ya satış qiymətini düzəltmək üçün yanındakı ✎ işarəsinə basın. Mənfəət / zərərdən alış və satış komissiyası çıxılır (dərəcələr "Səhmlər brokerlər üzrə" kartında, satışın brokerinə görə); vergi daxil deyil.</div>`;
 }
+$("sold").addEventListener("change", e => { if (e.target.id !== "soldBrAll" || !BR[e.target.value]) return; for (const s of sold) if (!s.c && !soldBrOf(s)) s.br = e.target.value; saveSold(); render(); });
 $("sold").addEventListener("change", e => { const k = e.target.dataset.soldbr, s = k != null && sold[+k]; if (!s) return; s.br = BR[e.target.value] ? e.target.value : ""; saveSold(); render(); });
 $("sold").addEventListener("click", e => { const b = e.target.closest("[data-unsell]"); if (!b) return; const s = sold[+b.dataset.unsell];
   if (s && confirm(`${s.sym} satış qeydi silinsin? (${+s.qty} ədəd, ${d2(s.d)})`)) { sold.splice(+b.dataset.unsell, 1); saveSold(); renderSold(); } });
@@ -917,7 +922,7 @@ const qrSvg = m => { const n = m.length + 8; return `<svg viewBox="0 0 ${n} ${n}
 const APP_URL = "https://abulfazrs.github.io/portfel/", IOS_TAB = APP && /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
 const packCode = () => "t=" + [Math.max(0, +$("cash").value || 0), ...holdings.filter(h => h.sym && +h.qty > 0).map(h => [encodeURIComponent(h.sym), +h.qty, +h.buy || 0, (h.date || "").replace(/-/g, ""), isCrypto(h) ? "c" : "", ...(isCrypto(h) ? [] : [h.br || "", +holdFee(h).toFixed(4)])].join("~"))].join("_");   // 7-ci sahə: alış komissiyası, $ (app və vidcet mənfəət/zərərdən çıxır)
 // satışlar kodun "!" işarəsindən sonrakı hissəsindədir (vidcetə gedən kodda yoxdur)
-const packSold = () => sold.map(s => [encodeURIComponent(s.sym), +s.qty, +s.buy || 0, +s.sell, (s.d || "").replace(/-/g, ""), (s.bd || "").replace(/-/g, ""), s.c ? "c" : "", s.br || "-", s.c ? "" : s.bn ?? 1].join("~")).join("_");
+const packSold = () => sold.map(s => [encodeURIComponent(s.sym), +s.qty, +s.buy || 0, +s.sell, (s.d || "").replace(/-/g, ""), (s.bd || "").replace(/-/g, ""), s.c ? "c" : "", !s.c && soldBrOf(s) || "-", s.c ? "" : s.bn ?? 1].join("~")).join("_");
 // həmişə iki "!" hissəsi: app onları kompüterdəki ilə əvəz edir. "*" = satışlar QR-a sığmadı, app-dakı toxunulmur
 // 4-cü hissə: ilkin investisiyalar (növ~tarix~manat~AMB məzənnəsi~təxmini); köhnə app 4-cü hissəni sadəcə nəzərə almır
 const packInv = () => inv.map(x => [x.k === "crypto" ? "c" : "s", x.d.replace(/-/g, ""), +x.azn, +x.rate, x.est ? "e" : ""].join("~")).join("_");
@@ -940,22 +945,45 @@ function unpackCode(text) {
     // s / dp: null = kodda yoxdur (köhnə və ya qısa kod), siyahı = kompüterdəki tam siyahı (boş da ola bilər)
     return h.length || ss.length || ds.length || full ? { h, c: Math.max(0, +c || 0), s: full && sp !== "*" ? ss : null, dp: full ? ds : null, iv, fe } : null; } catch (e) { return null; }
 }
+/* uzun kod bir QR-a sığanda xanalar kameranın ayıra bilməyəcəyi qədər xırda olur: kod iri QR-lara bölünür, növbə ilə göstərilir, app-ın kamerası yığır.
+   Hissə: PF1.<yoxlama>.<nömrə>.<cəmi>.<mətn>; sıra vacib deyil */
+const QR_PART = 170, codeHash = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+const qrParts = code => { const n = Math.ceil(code.length / QR_PART), k = Math.ceil(code.length / n), id = codeHash(code); return Array.from({ length: n }, (_, i) => `PF1.${id}.${i + 1}.${n}.${code.slice(i * k, (i + 1) * k)}`); };
+// app: oxunan hissəni yığır; hamısı gələndə {code}, yoxsa {got, n}; Portfel hissəsi deyilsə null
+function qrCollect(st, text) {
+  const m = /^PF1\.([0-9a-z]{1,8})\.(\d{1,3})\.(\d{1,3})\.([\s\S]+)$/.exec(text); if (!m) return null;
+  const i = +m[2], n = +m[3]; if (!(i >= 1 && i <= n)) return null;
+  if (st.id !== m[1] || st.n !== n) { st.id = m[1]; st.n = n; st.p = new Map(); }
+  st.p.set(i, m[4]); if (st.p.size < n) return { got: st.p.size, n };
+  const code = Array.from({ length: n }, (_, k) => st.p.get(k + 1)).join(""); if (codeHash(code) !== st.id) { st.p = new Map(); return { got: 0, n }; }
+  return { code };
+}
+let qrTimer = null;
+function qrPlay(D, code) {   // PC: hissələri növbə ilə göstərir, pəncərə bağlananda dayanır
+  clearInterval(qrTimer); const box = D.querySelector("#qrBox"); if (!box) return;
+  const svgs = qrParts(code).map(x => qrSvg(qrMatrix(x))); let i = 0;
+  const show = () => { if (!D.open || !D.contains(box)) { clearInterval(qrTimer); return; } box.innerHTML = svgs[i]; D.querySelector("#qrN").textContent = `${i + 1} / ${svgs.length}`; i = (i + 1) % svgs.length; };
+  show(); qrTimer = setInterval(show, 450);
+}
 function openXfer(p) {
-  const D = $("xfer"), has = holdings.some(h => +h.qty > 0) || sold.length > 0 || deps.length > 0 || inv.length > 0, full = xferCode(), m0 = has && !p && !APP ? qrMatrix(APP_URL + "#" + full) || qrMatrix(APP_URL + "#" + xferCode(false)) : null, m = m0 || (has && !p && !APP ? qrMatrix(APP_URL + "#" + packCode()) : null), code = full;
+  const D = $("xfer"), has = holdings.some(h => +h.qty > 0) || sold.length > 0 || deps.length > 0 || inv.length > 0, full = xferCode(), m0 = has && !p && !APP ? qrMatrix(APP_URL + "#" + full) || qrMatrix(APP_URL + "#" + xferCode(false)) : null, m = m0 || (has && !p && !APP ? qrMatrix(APP_URL + "#" + packCode()) : null), code = full, multi = !!m && (APP_URL + "#" + full).length > 210;      // 210 bayta qədər (versiya 10) bir QR rahat oxunur
   const list = p ? p.h.map(x => `<li><b>${esc(x.sym)}</b> — ${x.qty} ədəd, alış ${px(x.buy)}</li>`).join("") : "", stay = p ? holdings.filter(h => +h.qty > 0 && !p.h.some(x => x.sym === h.sym)).map(h => h.sym) : [];
   D.innerHTML = `<form method="dialog"><h2>${p ? "Mövqelər gəldi" : APP ? "Kompüterdən köçür" : "Telefona köçür"}</h2>`
     + (p ? (IOS_TAB ? `<div class="warnbox"><b>iPhone:</b> ana ekrandakı app-ın yaddaşı ayrıdır. "Kodu kopyala" basın, sonra ana ekrandakı app-da "Kompüterdən köçür" açıb yapışdırın.</div>` : "")
           + `<ul>${list}</ul>${p.s && p.s.length ? `<p class="small">Satış tarixçəsi: ${p.s.length} qeyd${APP ? "" : " (bu cihazdakılarla birləşdirilir)"}.</p>` : ""}${p.iv && p.iv.length ? `<p class="small">İlkin investisiya: ${p.iv.length} qeyd.</p>` : ""}${p.dp && p.dp.length ? `<p class="small">Depozitlər: ${p.dp.map(x => esc(x.bank)).join(", ")}.</p>` : ""}${APP && (p.s || p.dp) ? `<p class="small">Satışlar və depozitlər kompüterdəki ilə eyni olacaq: burada artıq olanlar silinir.</p>` : ""}${stay.length ? `<p class="small">${APP ? `Kompüterdə olmayan <b>${stay.map(esc).join(", ")}</b> bu cihazdan silinəcək.` : `Burada olan ${stay.map(esc).join(", ")} silinmir.`}</p>` : ""}<p class="small">Eyni aktiv varsa, sayı və qiyməti gələn məlumatla əvəz olunur.</p>`
           + `<div class="toolbar">${IOS_TAB ? `<button type="button" class="primary" data-x="copyp">Kodu kopyala</button>` : ""}<button type="button" class="${IOS_TAB ? "" : "primary"}" data-x="apply">Bu cihaza yaz</button><button>Ləğv et</button></div>`
-      : (m ? `<p>Telefonun kamerasını bu koda tutun və açılan linkə basın.</p><div class="qr">${qrSvg(m)}</div><p class="small">Kodda mövqeləriniz var, başqasına göstərməyin.</p>` : "")
+      : (multi ? `<p>Telefonda Portfel tətbiqini açın, <b>"Kompüterdən köçür"</b> basın və kameranı bu koda tutun. Kod dəyişir, bu normaldır: tətbiq bütün hissələri özü yığır.</p><div class="qr" id="qrBox"></div><p class="small" style="text-align:center">Hissə <span id="qrN"></span> · <button type="button" class="lnk" data-x="one">Telefonun öz kamerası üçün tək kod</button></p><p class="small">Kodda mövqeləriniz var, başqasına göstərməyin.</p>`
+          : m ? `<p>Telefonun kamerasını bu koda tutun və açılan linkə basın.</p><div class="qr">${qrSvg(m)}</div><p class="small">Kodda mövqeləriniz var, başqasına göstərməyin.</p>` : "")
           + (APP ? `<ol><li>Kompüterdə portfel səhifəsini açın, "Telefona köçür" basın.</li><li>Telefonun kamerası ilə QR kodu oxudun.</li><li>iPhone-da açılan səhifədə "Kodu kopyala" basın, sonra buraya yapışdırın.</li></ol>` : "")
           + `<label class="small" for="xcode">${APP ? "Köçürmə kodu" : "Telefondan gələn kodu bura yapışdırmaq olar"}</label><textarea id="xcode" rows="3" autocomplete="off" spellcheck="false"></textarea><div class="neg small" id="xerr"></div>`
           + `<div class="toolbar"><button type="button" class="${APP ? "primary" : ""}" data-x="paste">Köçür</button>${has ? `<button type="button" data-x="copy">Bu cihazın kodunu kopyala</button>` : ""}${has && !APP ? `<a class="btn" href="${APP_URL}#${code}" target="_blank" rel="noopener">App-ı bu kompüterdə aç</a>` : ""}<button>Bağla</button></div>`) + `</form>`;
   D.onclick = async ev => { const b = ev.target.closest("[data-x]"); if (!b) return; const x = b.dataset.x;
     if (x === "copy" || x === "copyp") { const t = x === "copy" ? code : p.raw; try { await navigator.clipboard.writeText(t); b.textContent = "Kopyalandı ✓"; } catch (e) { prompt("Kodu kopyalayın:", t); } return; }
+    if (x === "one") { clearInterval(qrTimer); D.querySelector("#qrBox").innerHTML = qrSvg(m).replace("<svg ", '<svg style="width:min(640px,78vh,100%)" '); b.parentElement.textContent = "Tək kod sıxdır: telefonu ekrana yaxın tutun."; return; }
     if (x === "paste") { const q = unpackCode($("xcode").value.trim()); if (!q) { $("xerr").textContent = "Kod tanınmadı. Kodu tam kopyaladığınızı yoxlayın."; return; } p = q; }
     applyXfer(p); D.close(); };
   if (!D.open) D.showModal();
+  if (!p && multi) qrPlay(D, full);
 }
 function applyXfer(p) {   // app-da siyahı kompüterdəki ilə eyni olur: orada olmayan aktiv silinir (istifadəçi qərarı, 12.12.2026)
   // app-da satışlar və depozitlər kompüterdəki ilə eyni olur (istifadəçi qərarı, 13.12.2026); kompüterdə birləşdirilir

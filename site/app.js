@@ -79,14 +79,16 @@ async function scanQr() {
   } catch (e) {
     if (live) fail(e.name === "NotAllowedError" ? "Kameraya icazə verilməyib. Brauzerin sayt ayarlarında bu sayt üçün kameranı açın və yenidən cəhd edin." : "Kamera açılmadı. Başqa app kameranı işlədirsə, onu bağlayıb yenidən cəhd edin."); return;
   }
-  say("QR kod axtarılır…"); let errs = 0;
+  say("QR kod axtarılır…"); let errs = 0; const part = {};
+  const qrPart = cs => { for (const c of cs) { const r = qrCollect(part, c.rawValue); if (r && r.code) return unpackCode(r.code); } return null; };
   while (live) {
     let codes = []; try { codes = await det.detect(v); errs = 0; } catch (e) { if (++errs > 20 && live) return fail("QR oxuyucu işləmədi. Telefonun öz kamerası ilə oxudub açılan linkə basın."); }
     if (!live) return;
-    const p = codes.map(c => c.rawValue).filter(x => x.startsWith(APP_URL + "#t=")).map(unpackCode).find(Boolean);
+    const p = codes.map(c => c.rawValue).filter(x => x.startsWith(APP_URL + "#t=")).map(unpackCode).find(Boolean) || qrPart(codes);
     if (p) { stop(); const gone = holdings.filter(h => +h.qty > 0 && !p.h.some(x => x.sym === h.sym)).map(h => h.sym); applyXfer(p); scanDone(p, gone); return; }
-    if (codes.length) say("Bu QR kod Portfelin deyil. Kompüterdə \"Telefona köçür\" basanda çıxan kodu göstərin.", true);
-    await new Promise(r => setTimeout(r, 150));
+    if (codes.some(c => c.rawValue.startsWith("PF1."))) say(`Oxunur: ${part.p ? part.p.size : 0} / ${part.n || "?"} hissə. Kameranı tərpətməyin.`);
+    else if (codes.length) say("Bu QR kod Portfelin deyil. Kompüterdə \"Telefona köçür\" basanda çıxan kodu göstərin.", true);
+    await new Promise(r => setTimeout(r, 80));
   }
 }
 function scanDone(p, gone) {
