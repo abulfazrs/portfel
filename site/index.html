@@ -586,7 +586,7 @@ function askSale(h, q) {
     D.onclick = e => { const b = e.target.closest("[data-s]"); if (!b) return;
       if (b.dataset.s === "sale") { const px1 = parseFloat($("sPx").value), d = $("sDt").value;
         if (!(px1 > 0)) { $("sErr").textContent = "Satış qiymətini yazın."; return; } if (!okDate(d) || d > todayIso()) { $("sErr").textContent = "Tarix düzgün deyil."; return; }
-        addSales([{ sym: h.sym, qty: +q, buy: +h.buy || 0, sell: px1, d, ...(isCrypto(h) ? {} : { br: h.br || "" }), ...(okDate(h.date) ? { bd: h.date } : {}), ...(isCrypto(h) ? { c: true } : {}) }]); res = "sale"; }
+        addSales([{ sym: h.sym, qty: +q, buy: +h.buy || 0, sell: px1, d, ...(isCrypto(h) ? {} : { br: h.br || "", bn: h.lq != null ? +(q >= h.lq - 1e-12) : all ? (h.lots ? h.lots.length : 1) : 0 }), ...(okDate(h.date) ? { bd: h.date } : {}), ...(isCrypto(h) ? { c: true } : {}) }]); res = "sale"; }
       else res = "fix";
       D.onclose = null; D.close(); done(res); };      // nəticə birbaşa: "close" hadisəsinə bağlı qalmır
     D.onclose = () => { D.onclose = null; done(res); };
@@ -595,7 +595,20 @@ function askSale(h, q) {
 }
 const idxOf = () => ""; const idxTip = () => "";
 const SALE_FEE = 2;   // hər satışın komissiyası, $ (istifadəçi qərarı, 14.12.2026)
-function soldTot(f) { const r = sold.filter(f), c = r.reduce((a, s) => a + s.qty * s.buy, 0), v = r.reduce((a, s) => a + s.qty * s.sell, 0), fee = r.reduce((a, s) => a + sellFee(s), 0); return { n: r.length, c, v, fee, g: v - c - fee }; }
+/* satılmış hissənin alış komissiyası: hər pay üçün sent + tam bağlanan alışların sabit məbləği (s.bn = tam bağlanan alış sayı).
+   Hissəvi satışda sabit alış məbləği qalan mövqedə çıxılmağa davam edir, ona görə iki dəfə sayılmır */
+const soldBuyFee = s => { if (s.c) return 0; const f = feeOf(s.br ?? (holdings.find(h => h.sym === s.sym) || {}).br); return f.b * (s.bn ?? 1) + f.c / 100 * s.qty; };
+const soldFee = s => sellFee(s) + soldBuyFee(s);
+// köhnə qeydlər: bağlanan alış sayı və broker bir dəfə yazılır (aktiv həmin alış tarixi ilə hələ əlinizdədirsə, satış hissəvi olub)
+function stampSold() {
+  let ch = false;
+  for (const s of sold) { if (s.c) continue; const h = holdings.find(x => x.sym === s.sym && +x.qty > 0);
+    if (s.br == null) { s.br = (h && h.br) || ""; ch = true; }
+    if (s.bn == null) { s.bn = h && (h.date || "") === (s.bd || "") ? 0 : 1; ch = true; } }
+  if (ch) saveSold();
+}
+stampSold();
+function soldTot(f) { const r = sold.filter(f), c = r.reduce((a, s) => a + s.qty * s.buy, 0), v = r.reduce((a, s) => a + s.qty * s.sell, 0), fee = r.reduce((a, s) => a + soldFee(s), 0); return { n: r.length, c, v, fee, g: v - c - fee }; }
 function renderSold() {
   $("soldCard").hidden = !sold.length; if (!sold.length) return;
   const d = v => v ? v.split("-").reverse().join(".") : "—", days = s => okDate(s.bd) && okDate(s.d) ? Math.round((Date.parse(s.d) - Date.parse(s.bd)) / 864e5) : "—";
@@ -603,8 +616,8 @@ function renderSold() {
   const S = sum(s => !s.c), C = sum(s => s.c), A = sum(() => true);
   const kp = (t, x) => `<div><div class="label">${t}</div><div class="value ${cls(x.g)}">${usd(x.g)}</div><div class="note">${x.c ? pct(x.g / x.c * 100) : "—"} · ${x.n} satış · komissiya ${usd(x.fee)}</div></div>`;
   $("sold").innerHTML = `<div class="sold-k">${kp("Cəmi, reallaşmış", A)}${kp("Səhm", S)}${kp("Kripto", C)}</div><div class="sold-w"><table><thead><tr><th class="l">Aktiv</th><th>Say</th><th>Alış qiy.</th><th>Satış qiy.</th><th class="l">Alış tarixi</th><th class="l">Satış tarixi</th><th>Gün</th><th>Xərc</th><th>Satış məbləği</th><th title="Komissiya çıxılmaqla">Mənfəət / zərər</th><th>Komissiya</th><th>%</th><th></th></tr></thead><tbody>`
-    + sold.map((s, i) => { const c = s.qty * s.buy, v = s.qty * s.sell - sellFee(s); return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td><button type="button" class="lnk" data-sellpx="${i}" data-f="buy" title="Alış qiymətini düzəlt" aria-label="${esc(s.sym)} alış qiymətini düzəlt">${px(s.buy)} ✎</button></td><td><button type="button" class="lnk" data-sellpx="${i}" data-f="sell" title="Satış qiymətini düzəlt" aria-label="${esc(s.sym)} satış qiymətini düzəlt">${px(s.sell)} ✎</button></td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v + SALE_FEE)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td>${usd(SALE_FEE)}</td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
-    + `</tbody></table></div><div class="small" style="margin-top:8px">Mövqenin sayı azalanda və ya aktiv portfeldən çıxanda satış qiyməti soruşulur və burada saxlanılır. Alış və ya satış qiymətini düzəltmək üçün yanındakı ✎ işarəsinə basın. Mənfəət / zərərdən hər satış üçün $2 komissiya çıxılır; vergi daxil deyil.</div>`;
+    + sold.map((s, i) => { const c = s.qty * s.buy, fe = soldFee(s), v = s.qty * s.sell - fe; return `<tr><td class="l"><b>${ico({ sym: s.sym, crypto: !!s.c })}${esc(s.sym)}</b></td><td>${+s.qty}</td><td><button type="button" class="lnk" data-sellpx="${i}" data-f="buy" title="Alış qiymətini düzəlt" aria-label="${esc(s.sym)} alış qiymətini düzəlt">${px(s.buy)} ✎</button></td><td><button type="button" class="lnk" data-sellpx="${i}" data-f="sell" title="Satış qiymətini düzəlt" aria-label="${esc(s.sym)} satış qiymətini düzəlt">${px(s.sell)} ✎</button></td><td class="l">${d(s.bd)}</td><td class="l">${d(s.d)}</td><td>${days(s)}</td><td>${usd(c)}</td><td>${usd(v + fe)}</td><td class="${cls(v - c)}"><b>${usd(v - c)}</b></td><td title="Alış ${usd(soldBuyFee(s))} + satış ${usd(sellFee(s))}">${usd(fe)}</td><td class="${cls(v - c)}">${c ? pct((v / c - 1) * 100) : "—"}</td><td><button type="button" class="lnk" data-unsell="${i}" title="Bu qeydi sil">sil</button></td></tr>`; }).join("")
+    + `</tbody></table></div><div class="small" style="margin-top:8px">Mövqenin sayı azalanda və ya aktiv portfeldən çıxanda satış qiyməti soruşulur və burada saxlanılır. Alış və ya satış qiymətini düzəltmək üçün yanındakı ✎ işarəsinə basın. Mənfəət / zərərdən alış və satış komissiyası çıxılır (dərəcələr "Səhmlər brokerlər üzrə" kartında; kriptoda satış ${usd(SALE_FEE)}); vergi daxil deyil.</div>`;
 }
 $("sold").addEventListener("click", e => { const b = e.target.closest("[data-unsell]"); if (!b) return; const s = sold[+b.dataset.unsell];
   if (s && confirm(`${s.sym} satış qeydi silinsin? (${+s.qty} ədəd, ${d2(s.d)})`)) { sold.splice(+b.dataset.unsell, 1); saveSold(); renderSold(); } });
@@ -773,7 +786,7 @@ $("holdings").addEventListener("change", e => {
   if (f === "st") document.querySelector(`input[data-i="${i}"][data-f="qty"]`)?.select();
 });
 // ---- alışlar (lotlar): əlavə, redaktə, silmə. Say azalanda və ya alış silinəndə "satış, yoxsa səhv?" soruşulur (satış həmin alışın qiyməti ilə qeyd olunur)
-const lotOf = h => l => ({ sym: h.sym, ...(h.crypto ? { crypto: true } : {}), qty: +h.qty, buy: l.b, ...(l.d ? { date: l.d } : {}) });
+const lotOf = h => l => ({ sym: h.sym, ...(h.crypto ? { crypto: true } : {}), qty: +h.qty, lq: l.q, buy: l.b, ...(h.br ? { br: h.br } : {}), ...(l.d ? { date: l.d } : {}) });
 function finishLot(h) { markEdited(h.sym); save(); render(); renderAnalysis(); renderStatic(); }
 function addLot(i) {
   const h = holdings[i]; if (!h) return; const p = priceOf(h), D = $("lotDlg");
@@ -804,8 +817,8 @@ function sellPart(i) {
     for (const l of L) { if (left <= 1e-12) break; const x = Math.min(l.q, left); c += x * l.b; d ??= l.d || null; l.q = +(l.q - x).toPrecision(12); left -= x; }
     return { buy: q ? c / q : 0, d, rest: L.filter(l => l.q > 1e-12) }; };
   const info = () => { const q = parseFloat($("pQ").value), s = parseFloat($("pB").value); if (!(q > 0) || q > +h.qty + 1e-12) { $("pInfo").textContent = ""; return; }
-    const t = take(q), fe = sellFee({ sym: h.sym, qty: q, ...(isCrypto(h) ? { c: true } : { br: h.br || "" }) }), g = s > 0 ? q * (s - t.buy) - fe : null;
-    $("pInfo").innerHTML = `Satılan hissənin alış qiyməti ${px(t.buy)}${g != null ? ` · reallaşan mənfəət / zərər <b class="${cls(g)}">${usd(g)}</b> (komissiya ${usd(fe)} ilə)` : ""}`; };
+    const t = take(q), fe = soldFee({ sym: h.sym, qty: q, ...(isCrypto(h) ? { c: true } : { br: h.br || "", bn: (h.lots ? h.lots.length : 1) - t.rest.length }) }), g = s > 0 ? q * (s - t.buy) - fe : null;
+    $("pInfo").innerHTML = `Satılan hissənin alış qiyməti ${px(t.buy)}${g != null ? ` · reallaşan mənfəət / zərər <b class="${cls(g)}">${usd(g)}</b> (alış və satış komissiyası ${usd(fe)} çıxılıb)` : ""}`; };
   D.oninput = info;
   D.onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return;
     if (b.dataset.p === "all") { $("pQ").value = +h.qty; info(); return; }
@@ -813,7 +826,7 @@ function sellPart(i) {
     if (!(q > 0)) { $("pErr").textContent = "Satılan sayı yazın."; return; } if (q > +h.qty + 1e-12) { $("pErr").textContent = `Əlinizdə ${n(+h.qty)} ədəd var.`; return; }
     if (!(s > 0)) { $("pErr").textContent = "Satış qiymətini yazın."; return; } if (!okDate(d) || d > todayIso()) { $("pErr").textContent = "Tarix düzgün deyil."; return; }
     const t = take(q);
-    addSales([{ sym: h.sym, qty: q, buy: +t.buy.toPrecision(10), sell: s, d, ...(isCrypto(h) ? {} : { br: h.br || "" }), ...(okDate(t.d) ? { bd: t.d } : {}), ...(isCrypto(h) ? { c: true } : {}) }]);
+    addSales([{ sym: h.sym, qty: q, buy: +t.buy.toPrecision(10), sell: s, d, ...(isCrypto(h) ? {} : { br: h.br || "", bn: (h.lots ? h.lots.length : 1) - t.rest.length }), ...(okDate(t.d) ? { bd: t.d } : {}), ...(isCrypto(h) ? { c: true } : {}) }]);
     if (!t.rest.length) { h.qty = 0; delete h.lots; delete h.own; delete h.date; D.close(); markEdited(h.sym); holdings = mergeRecs(holdings); render(); renderAnalysis(); renderStatic(); return; }
     if (h.lots) h.lots = t.rest; else h.qty = t.rest[0].q;
     syncLots(h); D.close(); finishLot(h); };
@@ -903,7 +916,7 @@ const qrSvg = m => { const n = m.length + 8; return `<svg viewBox="0 0 ${n} ${n}
 const APP_URL = "https://abulfazrs.github.io/portfel/", IOS_TAB = APP && /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
 const packCode = () => "t=" + [Math.max(0, +$("cash").value || 0), ...holdings.filter(h => h.sym && +h.qty > 0).map(h => [encodeURIComponent(h.sym), +h.qty, +h.buy || 0, (h.date || "").replace(/-/g, ""), isCrypto(h) ? "c" : "", ...(isCrypto(h) ? [] : [h.br || "", +holdFee(h).toFixed(4)])].join("~"))].join("_");   // 7-ci sahə: alış komissiyası, $ (app və vidcet mənfəət/zərərdən çıxır)
 // satışlar kodun "!" işarəsindən sonrakı hissəsindədir (vidcetə gedən kodda yoxdur)
-const packSold = () => sold.map(s => [encodeURIComponent(s.sym), +s.qty, +s.buy || 0, +s.sell, (s.d || "").replace(/-/g, ""), (s.bd || "").replace(/-/g, ""), s.c ? "c" : "", s.br || ""].join("~")).join("_");
+const packSold = () => sold.map(s => [encodeURIComponent(s.sym), +s.qty, +s.buy || 0, +s.sell, (s.d || "").replace(/-/g, ""), (s.bd || "").replace(/-/g, ""), s.c ? "c" : "", s.br || "-", s.c ? "" : s.bn ?? 1].join("~")).join("_");
 // həmişə iki "!" hissəsi: app onları kompüterdəki ilə əvəz edir. "*" = satışlar QR-a sığmadı, app-dakı toxunulmur
 // 4-cü hissə: ilkin investisiyalar (növ~tarix~manat~AMB məzənnəsi~təxmini); köhnə app 4-cü hissəni sadəcə nəzərə almır
 const packInv = () => inv.map(x => [x.k === "crypto" ? "c" : "s", x.d.replace(/-/g, ""), +x.azn, +x.rate, x.est ? "e" : ""].join("~")).join("_");
@@ -918,7 +931,7 @@ const isoOf = d => /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-
 function unpackCode(text) {
   const m0 = String(text).match(/(?:^|[#\s])t=(\S+)/); if (!m0) return null;
   const parts = m0[1].split("!"), [main, sp = "", dp = "", ip, fp] = parts, iv = ip == null ? null : unpackInv(ip), fe = unpackFees(fp), full = parts.length >= 3, m = [0, main], ds = unpackDeps(dp);
-  const ss = sp && sp !== "*" ? sp.split("_").map(r => { const [s, q, b, x, d, bd, k, br] = r.split("~"); return { sym: decodeURIComponent(s || "").toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), sell: +x, d: isoOf(d), ...(okDate(isoOf(bd)) ? { bd: isoOf(bd) } : {}), ...(k === "c" ? { c: true } : {}), ...(BR[br] ? { br } : {}) }; })
+  const ss = sp && sp !== "*" ? sp.split("_").map(r => { const [s, q, b, x, d, bd, k, br, bn] = r.split("~"); return { sym: decodeURIComponent(s || "").toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), sell: +x, d: isoOf(d), ...(okDate(isoOf(bd)) ? { bd: isoOf(bd) } : {}), ...(k === "c" ? { c: true } : {}), ...(k !== "c" && BR[br] ? { br } : k !== "c" && br === "-" ? { br: "" } : {}), ...(k !== "c" && /^\d{1,3}$/.test(bn || "") ? { bn: +bn } : {}) }; })
     .filter(x => /^[A-Z0-9.^=-]{1,15}$/.test(x.sym) && x.qty > 0 && x.sell > 0 && okDate(x.d)) : [];
   try { const [c, ...rs] = m[1].split("_"), h = rs.map(r => { const [s, q, b, d, k, br, fx] = r.split("~"), dt = /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
       return { sym: decodeURIComponent(s).toUpperCase(), qty: +q, buy: Math.max(0, +b || 0), ...(okDate(dt) ? { date: dt } : {}), ...(k === "c" ? { crypto: true } : {}), ...(BR[br] ? { br } : {}), ...(fx !== undefined && fx !== "" && isFinite(+fx) && +fx >= 0 ? { fx: +fx } : {}) }; })
@@ -966,7 +979,7 @@ const sameLot = (h, s) => h.sym === s.sym && +h.qty > 0 && Math.abs(+h.buy - s.b
 const LSKEEP = "portfolio.soldKeep.v1";
 function reconcileSold() {
   const keep = new Set(JSON.parse(localStorage.getItem(LSKEEP) || "[]"));
-  const hit = holdings.map(h => [h, sold.find(s => sameLot(h, s) && +h.qty <= s.qty + 1e-9 && !keep.has(saleKey(s)))]).filter(x => x[1]);
+  const hit = holdings.map(h => [h, sold.find(s => s.bn !== 0 && sameLot(h, s) && +h.qty <= s.qty + 1e-9 && !keep.has(saleKey(s)))]).filter(x => x[1]);
   if (!hit.length) return;
   const txt = hit.map(([h, s]) => `${h.sym}: ${+h.qty} ədəd (satış ${d2(s.d)}, ${px(s.sell)})`).join("\n");
   if (confirm(`Bu aktivlər satılmış kimi qeyd olunub, amma hələ "Mövqelərim"dədir və portfel dəyərinə düşür:\n\n${txt}\n\nMövqedən çıxarılsın?`)) {
