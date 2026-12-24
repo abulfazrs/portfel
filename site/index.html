@@ -153,7 +153,7 @@
   <section class="card" id="posCard">
     <h2>Mövqelərim</h2>
     <div class="toolbar tb"><div class="tb-a">
-      <button class="primary" id="analyze" title="Bütün aktivlərin 1 və 3 aylıq gözləntilərini və plandakı 5 aktivi yeniləyir">Analiz et</button>
+      <button class="primary" id="analyze" title="Yalnız səhmlərin 1 və 3 aylıq gözləntilərini yeniləyir, kriptoların son nəticəsi qalır. Plan ikisi üzrə birlikdə qurulur">Səhmləri analiz et</button>
       <label class="small" id="cashBox" hidden>Yeni pul $ <input class="num" id="cash" type="number" min="0" step="any" style="width:80px"></label>
       <span class="small" id="anStatus"></span>
       </div><div class="tb-b">
@@ -931,8 +931,8 @@ const unpackInv = s => !s ? [] : s.split("_").map(r => { const [k, d, a, rt, e] 
 const packFees = () => Object.entries(FEES).filter(([k]) => BR[k]).map(([k, f]) => [k, +f.b, +f.s, +f.c].join("~")).join("_");
 const unpackFees = t => { const o = {}; for (const r of (t || "").split("_")) { const [key, b, s, c] = r.split("~"); if (BR[key] && [b, s, c].every(v => isFinite(+v) && +v >= 0 && v !== "")) o[key] = { b: +b, s: +s, c: +c }; } return Object.keys(o).length ? o : null; };
 const xferCode = (s = true) => packCode() + "!" + (s ? packSold() : "*") + "!" + packDeps() + "!" + packInv() + "!" + packFees();
-// vidcetə gedən kod: mövqelər + depozitlər (satışlar vidcetə lazım deyil)
-const widgetCode = () => packCode() + (deps.length ? "!!" + packDeps() : "");
+// vidcetə gedən kod: mövqelər + depozitlər + cəmi ilkin investisiya, $ (satışlar vidcetə lazım deyil; köhnə vidcet 4-cü hissəni nəzərə almır)
+const widgetCode = () => packCode() + (deps.length || inv.length ? "!!" + packDeps() : "") + (inv.length ? "!" + inv.reduce((a, x) => a + x.azn / x.rate, 0).toFixed(2) : "");
 const isoOf = d => /^\d{8}$/.test(d || "") ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
 function unpackCode(text) {
   const m0 = String(text).match(/(?:^|[#\s])t=(\S+)/); if (!m0) return null;
@@ -963,7 +963,7 @@ function qrPlay(D, code) {   // PC: hissələri növbə ilə göstərir, pəncə
   clearInterval(qrTimer); const box = D.querySelector("#qrBox"); if (!box) return;
   const svgs = qrParts(code).map(x => qrSvg(qrMatrix(x))); let i = 0;
   const show = () => { if (!D.open || !D.contains(box)) { clearInterval(qrTimer); return; } box.innerHTML = svgs[i]; D.querySelector("#qrN").textContent = `${i + 1} / ${svgs.length}`; i = (i + 1) % svgs.length; };
-  show(); qrTimer = setInterval(show, 450);
+  show(); qrTimer = setInterval(show, 1000);
 }
 function openXfer(p) {
   const D = $("xfer"), has = holdings.some(h => +h.qty > 0) || sold.length > 0 || deps.length > 0 || inv.length > 0, full = xferCode(), m0 = has && !p && !APP ? qrMatrix(APP_URL + "#" + full) || qrMatrix(APP_URL + "#" + xferCode(false)) : null, m = m0 || (has && !p && !APP ? qrMatrix(APP_URL + "#" + packCode()) : null), code = full, multi = !!m && (APP_URL + "#" + full).length > 210;      // 210 bayta qədər (versiya 10) bir QR rahat oxunur
@@ -972,7 +972,7 @@ function openXfer(p) {
     + (p ? (IOS_TAB ? `<div class="warnbox"><b>iPhone:</b> ana ekrandakı app-ın yaddaşı ayrıdır. "Kodu kopyala" basın, sonra ana ekrandakı app-da "Kompüterdən köçür" açıb yapışdırın.</div>` : "")
           + `<ul>${list}</ul>${p.s && p.s.length ? `<p class="small">Satış tarixçəsi: ${p.s.length} qeyd${APP ? "" : " (bu cihazdakılarla birləşdirilir)"}.</p>` : ""}${p.iv && p.iv.length ? `<p class="small">İlkin investisiya: ${p.iv.length} qeyd.</p>` : ""}${p.dp && p.dp.length ? `<p class="small">Depozitlər: ${p.dp.map(x => esc(x.bank)).join(", ")}.</p>` : ""}${APP && (p.s || p.dp) ? `<p class="small">Satışlar və depozitlər kompüterdəki ilə eyni olacaq: burada artıq olanlar silinir.</p>` : ""}${stay.length ? `<p class="small">${APP ? `Kompüterdə olmayan <b>${stay.map(esc).join(", ")}</b> bu cihazdan silinəcək.` : `Burada olan ${stay.map(esc).join(", ")} silinmir.`}</p>` : ""}<p class="small">Eyni aktiv varsa, sayı və qiyməti gələn məlumatla əvəz olunur.</p>`
           + `<div class="toolbar">${IOS_TAB ? `<button type="button" class="primary" data-x="copyp">Kodu kopyala</button>` : ""}<button type="button" class="${IOS_TAB ? "" : "primary"}" data-x="apply">Bu cihaza yaz</button><button>Ləğv et</button></div>`
-      : (multi ? `<p>Telefonda Portfel tətbiqini açın, <b>"Kompüterdən köçür"</b> basın və kameranı bu koda tutun. Kod dəyişir, bu normaldır: tətbiq bütün hissələri özü yığır.</p><div class="qr" id="qrBox"></div><p class="small" style="text-align:center">Hissə <span id="qrN"></span> · <button type="button" class="lnk" data-x="one">Telefonun öz kamerası üçün tək kod</button></p><p class="small">Kodda mövqeləriniz var, başqasına göstərməyin.</p>`
+      : (multi ? `<p>Telefonda Portfel tətbiqini açın, <b>"Kompüterdən köçür"</b> basın və kameranı bu koda tutun. Kod saniyədə bir dəyişir, bu normaldır: tətbiq bütün hissələri özü yığır. Telefonda "Bu QR kod Portfelin deyil" yazılırsa, orada köhnə versiya açıqdır: tətbiqi tam bağlayıb yenidən açın.</p><div class="qr" id="qrBox"></div><p class="small" style="text-align:center">Hissə <span id="qrN"></span> · <button type="button" class="lnk" data-x="one">Telefonun öz kamerası üçün tək kod</button></p><p class="small">Kodda mövqeləriniz var, başqasına göstərməyin.</p>`
           : m ? `<p>Telefonun kamerasını bu koda tutun və açılan linkə basın.</p><div class="qr">${qrSvg(m)}</div><p class="small">Kodda mövqeləriniz var, başqasına göstərməyin.</p>` : "")
           + (APP ? `<ol><li>Kompüterdə portfel səhifəsini açın, "Telefona köçür" basın.</li><li>Telefonun kamerası ilə QR kodu oxudun.</li><li>iPhone-da açılan səhifədə "Kodu kopyala" basın, sonra buraya yapışdırın.</li></ol>` : "")
           + `<label class="small" for="xcode">${APP ? "Köçürmə kodu" : "Telefondan gələn kodu bura yapışdırmaq olar"}</label><textarea id="xcode" rows="3" autocomplete="off" spellcheck="false"></textarea><div class="neg small" id="xerr"></div>`
